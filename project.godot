@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Рунный долг"
-run/main_scene="res://game/main.tscn"
+run/main_scene="res://game/intro/intro.tscn"
 run/main_scene.bench="res://tools/bench/bench.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 

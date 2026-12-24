@@ -182,7 +182,7 @@ func _build(book: RuneBook) -> void:
 	page.add_theme_constant_override("separation", 14)
 	margin.add_child(page)
 
-	page.add_child(Parts.make_label("Собери заклинания", 30, TEXT))
+	page.add_child(Parts.make_title("Собери заклинания", 32, TEXT))
 	var slots: HBoxContainer = HBoxContainer.new()
 	slots.add_theme_constant_override("separation", 16)
 	page.add_child(slots)
@@ -211,7 +211,7 @@ func _build(book: RuneBook) -> void:
 		var column: VBoxContainer = VBoxContainer.new()
 		column.add_theme_constant_override("separation", 12)
 		columns.add_child(column)
-		column.add_child(Parts.make_label(QUESTIONS[kind], 20, ACCENT))
+		column.add_child(Parts.make_title(QUESTIONS[kind], 21, ACCENT))
 		if kind == Rune.Kind.CHANGE:
 			column.add_child(_make_card(null, NO_CHANGE_TITLE, NO_CHANGE_DESCRIPTION))
 		for rune: Rune in book.of_kind(kind):
@@ -227,7 +227,7 @@ func _build(book: RuneBook) -> void:
 	var words: VBoxContainer = VBoxContainer.new()
 	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	result.add_child(words)
-	_sentence = Parts.make_label("", 22, TEXT)
+	_sentence = Parts.make_title("", 23, TEXT)
 	words.add_child(_sentence)
 	_price = Parts.make_label("", 16, FAINT)
 	words.add_child(_price)
@@ -237,6 +237,7 @@ func _build(book: RuneBook) -> void:
 	var done: Button = Parts.make_button(Vector2(220.0, 46.0))
 	done.toggle_mode = false
 	done.text = "В игру"
+	done.add_theme_font_override("font", Parts.title_font())
 	done.add_theme_font_size_override("font_size", 20)
 	done.pressed.connect(close)
 	bottom.add_child(done)
@@ -259,7 +260,7 @@ func _make_card(rune: Rune, title: String, description: String) -> Button:
 	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lines.add_theme_constant_override("separation", 0)
 	row.add_child(lines)
-	lines.add_child(Parts.make_label(title, 20, TEXT if rune == null else RuneIcons.color(rune)))
+	lines.add_child(Parts.make_title(title, 20, TEXT if rune == null else RuneIcons.color(rune)))
 	var about: Label = Parts.make_label(description, 13, FAINT)
 	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lines.add_child(about)

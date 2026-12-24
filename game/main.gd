@@ -97,6 +97,8 @@ func _ready() -> void:
 	_show_spells()
 	get_tree().auto_accept_quit = false
 	if CHECK_ARGUMENT in OS.get_cmdline_user_args():
+		# Эту строку сборка ищет в журнале проверки: до самой игры дошли.
+		print("GAME STARTED")
 		get_tree().create_timer(1.0).timeout.connect(_quit_softly)
 
 

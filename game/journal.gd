@@ -8,14 +8,17 @@ const Session: GDScript = preload("res://sim/session.gd")
 const Spell: GDScript = preload("res://sim/spells/spell.gd")
 const FILE_NAME: String = "journal.txt"
 const VERSION_FILE: String = "res://version.txt"
-## Одна и та же ошибка каждый кадр не должна забить диск.
 ## Кадр дольше этого заметен глазу, в секундах.
 const SLOW_FRAME: float = 0.034
+## Одна и та же ошибка каждый кадр не должна забить диск.
 const MOST_ERRORS: int = 30
 const REASONS: Dictionary[StringName, String] = {
 	&"cold": "замёрз от своей магии", &"fire": "сгорел",
 	&"runner": "сбил бегун", &"shooter": "подстрелил стрелок",
 }
+
+## Как игрок посмотрел заставку. Заполняет начальный экран.
+static var _story: String = "не показывалась, её уже видели"
 
 var _path: String
 var _mutex: Mutex = Mutex.new()
@@ -36,6 +39,10 @@ static func version() -> String:
 		if FileAccess.file_exists(VERSION_FILE) else "из редактора"
 
 
+static func note_story(how: String) -> void:
+	_story = how
+
+
 ## folder: где лежит игра. Если туда писать нельзя, пишет в папку сохранений.
 func start(folder: String) -> void:
 	_path = folder.path_join(FILE_NAME)
@@ -49,6 +56,7 @@ func start(folder: String) -> void:
 	_write("=== Игру запустили %s, сборка %s ===" % [
 		Time.get_datetime_string_from_system(false, true), version()])
 	_write("Компьютер: %s, %s" % [OS.get_processor_name(), RenderingServer.get_video_adapter_name()])
+	_write("Заставка: " + _story)
 
 
 func path() -> String:

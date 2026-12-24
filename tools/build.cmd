@@ -49,6 +49,8 @@ if %errorlevel% neq 0 goto failed
 if not exist "%LOG%" goto failed
 findstr /c:"ERROR" "%LOG%"
 if %errorlevel% equ 0 goto failed
+findstr /c:"GAME STARTED" "%LOG%" >nul
+if %errorlevel% neq 0 goto failed
 
 set "ZIP=RunicDebt-%VERSION%.zip"
 if exist "%BUILD%\%ZIP%" del "%BUILD%\%ZIP%"

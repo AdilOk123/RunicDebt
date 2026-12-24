@@ -7,6 +7,8 @@ const RATE: int = 44100
 const OUT: String = "res://game/sounds/"
 ## Конец бесшовного звука плавно переходит в начало за это время.
 const SEAM: float = 0.5
+## Такт мелодии заставки: 72 удара в минуту.
+const BAR: float = 60.0 / 72.0 * 4.0
 const PEAK_LIMIT: float = 0.89
 
 var _random: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -47,6 +49,11 @@ func _init() -> void:
 	_save("water_loop", _water_loop(6.0), 0.012, true)
 	_save("steam_loop", _steam_loop(3.0), 0.035, true)
 	_save("cave_loop", _cave_loop(12.0), 0.012, true)
+	_save("sun_dies", _sun_dies(), 0.3)
+	_save("title", _title(), 0.17)
+	_save("story_guitar", _story_guitar(), 0.15, true, true)
+	_save("story_beat", _story_beat(), 0.16, true, true)
+	_save("story_wind", _wind(8.0 + SEAM, 620.0, 160.0, 0.125), 0.022, true)
 	quit(1 if _failed else 0)
 
 
@@ -250,6 +257,126 @@ func _cave_loop(length: float) -> PackedFloat32Array:
 	return _wind(length + SEAM, 240.0, 60.0, 0.25)
 
 
+# --- Заставка ---
+
+## Солнце гаснет: всё сползает вниз, потом схватывается лёд.
+func _sun_dies() -> PackedFloat32Array:
+	var sound: PackedFloat32Array = _tone(5.0, 196.0, 27.0, 1.8, 3.0, 0.01)
+	sound = _mix(sound, _tone(5.0, 293.0, 41.0, 1.4, 2.3, 0.01), 0.55)
+	sound = _mix(sound, _hiss(4.0, 900.0, 90.0, 40.0, 0.25, 1.1), 0.6)
+	_mix_at(sound, _freeze(2.6, 40), 0.3, 2.2)
+	return sound
+
+
+## Низкий колокол и светлый отзвук над ним.
+func _title() -> PackedFloat32Array:
+	var sound: PackedFloat32Array = _tone(5.0, 73.4, 73.4, 1.6)
+	for part: Array in [[146.8, 0.7], [220.0, 0.45], [293.7, 0.35], [441.5, 0.2], [809.0, 0.08]]:
+		sound = _mix(sound, _tone(4.0, part[0], part[0], 1.5 - part[0] * 0.0012), part[1])
+	for n: int in 4:
+		_mix_at(sound, _pluck([587.3, 698.5, 880.0, 1174.7][n], 0.45), 0.16, 0.25 + n * 0.16)
+	return sound
+
+
+## Своя мелодия заставки: медленный грустный перебор на гитаре, восемь тактов в ре миноре.
+## Каждая строка это такт: бас и ноты по восьмым. Ноль: пауза.
+func _story_guitar() -> PackedFloat32Array:
+	var bars: Array[Array] = [
+		[146.8, 0.0, 220.0, 329.6, 349.2, 0.0, 220.0, 0.0],
+		[116.5, 0.0, 220.0, 293.7, 349.2, 329.6, 0.0, 293.7],
+		[98.0, 0.0, 196.0, 293.7, 349.2, 0.0, 233.1, 0.0],
+		[110.0, 0.0, 220.0, 293.7, 329.6, 277.2, 0.0, 220.0],
+		[146.8, 0.0, 220.0, 349.2, 440.0, 0.0, 349.2, 329.6],
+		[116.5, 0.0, 233.1, 293.7, 440.0, 392.0, 0.0, 349.2],
+		[98.0, 0.0, 233.1, 293.7, 392.0, 0.0, 349.2, 293.7],
+		[110.0, 0.0, 220.0, 329.6, 277.2, 0.0, 0.0, 0.0],
+	]
+	var sound: PackedFloat32Array = _silence(BAR * bars.size())
+	var strings: Dictionary[float, PackedFloat32Array] = {}
+	for bar: int in bars.size():
+		for n: int in 8:
+			var pitch: float = bars[bar][n]
+			if pitch == 0.0:
+				continue
+			if not strings.has(pitch):
+				strings[pitch] = _string(3.2, pitch)
+			# Живая рука играет не совсем ровно.
+			var start: float = (bar + n / 8.0) * BAR + _random.randf_range(0.0, 0.014)
+			var loud: float = (0.95 if n == 0 else 0.7) * _random.randf_range(0.85, 1.0)
+			_mix_around(sound, strings[pitch], loud, start)
+			# Отзвук комнаты.
+			for echo: Array in [[0.083, 0.2], [0.139, 0.15], [0.227, 0.11], [0.417, 0.13], [0.834, 0.06]]:
+				_mix_around(sound, strings[pitch], loud * echo[1], start + echo[0])
+	# Шорох старой плёнки и редкие щелчки.
+	_mix_around(sound, _hiss(BAR * bars.size(), 5200.0, 5200.0, 1500.0, 0.0001, 1.0e9), 0.018, 0.0)
+	for n: int in 34:
+		_mix_around(sound, _hiss(0.01, 5000.0, 2500.0, 900.0, 0.0003, 0.0015),
+			_random.randf_range(0.03, 0.12), _random.randf() * BAR * bars.size())
+	return sound
+
+
+## Глухой бит под перебор: бочка, щелчок на третью долю, тихие тарелки и низкий бас.
+func _story_beat() -> PackedFloat32Array:
+	var roots: Array[float] = [73.4, 58.3, 49.0, 55.0, 73.4, 58.3, 49.0, 55.0]
+	var sound: PackedFloat32Array = _silence(BAR * roots.size())
+	var kick: PackedFloat32Array = _tone(0.35, 125.0, 44.0, 0.1)
+	var snap: PackedFloat32Array = _mix(_hiss(0.3, 2600.0, 900.0, 500.0, 0.001, 0.06),
+		_tone(0.12, 210.0, 160.0, 0.03), 0.5)
+	var hat: PackedFloat32Array = _hiss(0.06, 9000.0, 7000.0, 4500.0, 0.0005, 0.012)
+	for bar: int in roots.size():
+		var start: float = bar * BAR
+		var kicks: Array = [0.0, 0.4375, 0.625] if bar % 2 == 0 else [0.0, 0.375, 0.6875]
+		for at: float in kicks:
+			_mix_around(sound, kick, 0.8 if at == 0.0 else 0.6, start + at * BAR)
+		_mix_around(sound, snap, 0.42, start + 0.5 * BAR)
+		for n: int in 8:
+			_mix_around(sound, hat, 0.09 if n % 2 == 0 else 0.055, start + n / 8.0 * BAR)
+		if bar % 4 == 3:
+			for n: int in 3:
+				_mix_around(sound, hat, 0.06, start + (0.75 + n / 24.0) * BAR)
+		_mix_around(sound, _tone(BAR * 0.6, roots[bar], roots[bar], 0.9), 0.5, start)
+	return sound
+
+
+## Щипок струны: короткий шум бегает по кругу и постепенно смягчается.
+func _string(length: float, pitch: float) -> PackedFloat32Array:
+	var sound: PackedFloat32Array = _silence(length)
+	var size: int = int(RATE / pitch)
+	# Остаток периода добираем точкой между соседними, иначе струна фальшивит.
+	var part: float = RATE / pitch - 0.5 - size
+	if part < 0.0:
+		size -= 1
+		part += 1.0
+	var ring: PackedFloat32Array = []
+	ring.resize(size + 1)
+	var soft: float = 0.0
+	for n: int in ring.size():
+		soft += (_random.randf_range(-1.0, 1.0) - soft) * 0.32
+		ring[n] = soft
+	var keep: float = pow(0.001, 1.0 / (pitch * 3.4))
+	var place: int = 0
+	var before: float = 0.0
+	for n: int in sound.size():
+		var count: int = ring.size()
+		var old: float = ring[(place + 1) % count] * (1.0 - part) + ring[place] * part
+		sound[n] = old * minf(1.0, float(n) / 60.0) * minf(1.0, float(sound.size() - n) / 4000.0)
+		ring[place] = (old + before) * 0.5 * keep
+		before = old
+		place = (place + 1) % count
+	var scale: float = 1.0 / maxf(0.0001, _peak(sound))
+	for n: int in sound.size():
+		sound[n] *= scale
+	return sound
+
+
+## Добавляет звук по кругу: что не влезло в конец, продолжается в начале. Стыка не слышно.
+func _mix_around(sound: PackedFloat32Array, part: PackedFloat32Array, loud: float, start: float) -> void:
+	var first: int = int(start * RATE)
+	var size: int = sound.size()
+	for n: int in part.size():
+		sound[(first + n) % size] += part[n] * loud
+
+
 # --- Кирпичики ---
 
 func _silence(length: float) -> PackedFloat32Array:
@@ -340,15 +467,19 @@ func _loudness(sound: PackedFloat32Array) -> float:
 	return loudest
 
 
-func _save(title: String, sound: PackedFloat32Array, level: float, loop: bool = false) -> void:
-	if loop:
+## round_already: звук сложен по кругу, сглаживать стык не нужно.
+func _save(
+	title: String, sound: PackedFloat32Array, level: float, loop: bool = false,
+	round_already: bool = false
+) -> void:
+	if loop and not round_already:
 		var seam: int = int(SEAM * RATE)
 		var kept: int = sound.size() - seam
 		for n: int in seam:
 			var share: float = float(n) / seam
 			sound[n] = sound[n] * sqrt(share) + sound[kept + n] * sqrt(1.0 - share)
 		sound.resize(kept)
-	else:
+	elif not loop:
 		# Обрыв в конце щёлкнул бы.
 		var tail: int = mini(RATE / 50, sound.size())
 		for n: int in tail:

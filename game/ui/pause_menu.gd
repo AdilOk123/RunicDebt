@@ -9,6 +9,7 @@ signal quit_chosen
 signal sounded(title: StringName, pitch: float)
 
 const Parts: GDScript = preload("res://game/ui/parts.gd")
+const Switches: GDScript = preload("res://game/ui/switches.gd")
 const Journal: GDScript = preload("res://game/journal.gd")
 const BUTTON: Vector2 = Vector2(330.0, 52.0)
 ## Что делать, чем на клавиатуре и мыши, чем на геймпаде.
@@ -61,7 +62,7 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("fullscreen"):
-		_switch_screen()
+		Switches.switch_screen()
 		get_viewport().set_input_as_handled()
 
 
@@ -78,22 +79,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(_delta: float) -> void:
 	if visible:
-		_sound.text = "Звук: выключен" if AudioServer.is_bus_mute(0) else "Звук: включён"
-		_screen.text = "Играть в окне" if _is_fullscreen() else "Во весь экран"
+		_sound.text = Switches.sound_text()
+		_screen.text = Switches.screen_text()
 
 
 func _switch_sound() -> void:
-	AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0))
+	Switches.switch_sound()
 	sounded.emit(&"switch", 1.0)
-
-
-func _switch_screen() -> void:
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if _is_fullscreen()
-		else DisplayServer.WINDOW_MODE_FULLSCREEN)
-
-
-func _is_fullscreen() -> bool:
-	return DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 
 
 func _restart() -> void:
@@ -116,18 +108,18 @@ func _build() -> void:
 	var buttons: VBoxContainer = VBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 14)
 	page.add_child(buttons)
-	buttons.add_child(Parts.make_label("Пауза", 40, Parts.TEXT))
+	buttons.add_child(Parts.make_title("Пауза", 42, Parts.TEXT))
 	_continue = _add_button(buttons, "Продолжить", close)
 	_add_button(buttons, "Начать заново", _restart)
 	_sound = _add_button(buttons, "", _switch_sound)
-	_screen = _add_button(buttons, "", _switch_screen)
+	_screen = _add_button(buttons, "", Switches.switch_screen)
 	_add_button(buttons, "Выйти из игры", quit_chosen.emit)
 	buttons.add_child(Parts.make_label("Сборка " + Journal.version(), 13, Parts.FAINT))
 
 	var help: VBoxContainer = VBoxContainer.new()
 	help.add_theme_constant_override("separation", 18)
 	page.add_child(help)
-	help.add_child(Parts.make_label("Управление", 26, Parts.ACCENT))
+	help.add_child(Parts.make_title("Управление", 28, Parts.ACCENT))
 	var table: GridContainer = GridContainer.new()
 	table.columns = 3
 	table.add_theme_constant_override("h_separation", 28)
@@ -145,7 +137,8 @@ func _add_button(into: VBoxContainer, text: String, action: Callable) -> Button:
 	var button: Button = Parts.make_button(BUTTON)
 	button.toggle_mode = false
 	button.text = text
-	button.add_theme_font_size_override("font_size", 20)
+	button.add_theme_font_override("font", Parts.title_font())
+	button.add_theme_font_size_override("font_size", 21)
 	button.pressed.connect(action)
 	into.add_child(button)
 	return button

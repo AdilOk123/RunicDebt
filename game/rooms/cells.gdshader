@@ -67,9 +67,15 @@ vec3 stone(vec2 px, vec2 sub, bool top, bool bottom, bool side, float open) {
 	vec2 local = vec2(mod(at.x, 16.0), mod(at.y, 8.0));
 	vec3 color = colors[stone_kind].rgb * (0.86 + 0.26 * hash(brick)) * (0.93 + 0.12 * hash(px));
 	if (local.x < 1.0 || local.y < 1.0) {
-		color *= 0.62;
-	} else if (local.y < 2.0) {
-		color *= 1.14;
+		color *= 0.58;
+	} else if (local.y < 2.0 || local.x < 2.0) {
+		color *= 1.2;
+	} else if (local.y > 6.0 || local.x > 14.0) {
+		color *= 0.86;
+	}
+	// Некоторые кирпичи треснули.
+	if (hash(brick + 90.0) > 0.8 && abs(local.x - 5.0 - 3.0 * noise(vec2(local.y * 0.6, brick.x + 50.0)) - local.y * 0.4) < 0.6) {
+		color *= 0.6;
 	}
 	if (noise(px * 0.16) > 0.72) {
 		color *= 0.86;
@@ -157,6 +163,45 @@ vec4 flame(vec2 px, float strength) {
 	return vec4(0.0);
 }
 
+// За окнами идёт снег и ползёт туман.
+vec3 weather(vec2 px) {
+	float white = 0.0;
+	for (int n = 0; n < 2; n++) {
+		float size = n == 0 ? 17.0 : 10.0;
+		vec2 q = px / size + vec2(-TIME * 0.35, -TIME * 1.1) + float(n) * 31.0;
+		vec2 at = floor(q);
+		vec2 place = 0.1 + 0.8 * vec2(hash(at + 100.0), hash(at + 151.0));
+		white += step(max(abs(q.x - at.x - place.x), abs(q.y - at.y - place.y)) * size, 0.7) * (n == 0 ? 0.2 : 0.11);
+	}
+	float fog = noise(vec2(px.x * 0.016 - TIME * 0.09, px.y * 0.045 + 60.0));
+	return vec3(0.75, 0.86, 1.0) * white + vec3(0.05, 0.068, 0.11) * smoothstep(0.45, 0.85, fog);
+}
+
+// Трава на камне и корни под ним. a = 0, если здесь пусто.
+vec4 greenery(vec2 px, vec2 sub, ivec2 cell, int below) {
+	float lean = floor(sin(TIME * 1.4 + px.x * 0.12) * 0.7 + 0.5);
+	if (below == stone_kind) {
+		float up = TEXELS - sub.y;
+		float x = px.x + (up > 2.0 ? lean : 0.0);
+		float tall = 5.5 * hash(vec2(x + 20.0, float(cell.y) + 60.0)) * noise(vec2(x * 0.09 + 30.0, float(cell.y)));
+		if (up <= tall) {
+			return vec4(MOSS * (up > 2.0 ? 1.25 : 0.85), 1.0);
+		}
+	}
+	for (int n = 1; n < 4; n++) {
+		if (kind_at(cell - ivec2(0, n)) == stone_kind) {
+			float hang = px.y - float(cell.y - n + 1) * TEXELS;
+			float x = px.x + (hang > 4.0 ? lean : 0.0);
+			float seed = hash(vec2(x + 80.0, float(cell.y - n) + 40.0));
+			if (seed > 0.9 && hang < 12.0 * hash(vec2(x + 11.0, float(cell.y - n) + 70.0))) {
+				return vec4(MOSS * (0.62 - 0.02 * hang), 1.0);
+			}
+			break;
+		}
+	}
+	return vec4(0.0);
+}
+
 void fragment() {
 	vec2 grid = vec2(textureSize(cell_map, 0));
 	vec2 px = floor(UV * grid * TEXELS);
@@ -173,7 +218,8 @@ void fragment() {
 	bool edge = side || (bottom && sub.y > 2.0);
 	float degrees = number_at(texelFetch(heat_map, cell, 0)) / units_per_degree;
 	vec4 around = texture(light_map, (px + 0.5) / (grid * TEXELS));
-	vec3 behind = texture(backdrop, (px + 0.5) / (grid * TEXELS)).rgb;
+	vec4 far_plan = texture(backdrop, (px + 0.5) / (grid * TEXELS));
+	vec3 behind = far_plan.rgb + (far_plan.a < 0.5 ? weather(px) : vec3(0.0));
 	vec3 color = behind;
 	vec3 own_light = vec3(0.0);
 
@@ -237,6 +283,10 @@ void fragment() {
 			float puff = noise(px * 0.15 + vec2(TIME * 0.6, TIME * 2.2));
 			float dense = floor(min(1.0, steam * (0.35 + puff)) * 4.0) / 4.0;
 			color = mix(color, vec3(0.72, 0.77, 0.88), dense * 0.55);
+		} else if (kind == 0) {
+			// От жара трава сгорает раньше, чем огонь дойдёт до неё.
+			vec4 plant = degrees < 80.0 ? greenery(px, sub, cell, below) : vec4(0.0);
+			color = mix(color, plant.rgb, plant.a);
 		}
 	}
 

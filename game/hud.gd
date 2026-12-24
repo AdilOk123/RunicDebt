@@ -7,13 +7,12 @@ const Rune: GDScript = preload("res://sim/spells/rune.gd")
 const Spell: GDScript = preload("res://sim/spells/spell.gd")
 const Enemy: GDScript = preload("res://sim/enemies/enemy.gd")
 const RuneIcons: GDScript = preload("res://game/ui/rune_icons.gd")
+const Parts: GDScript = preload("res://game/ui/parts.gd")
 const WARM: Color = Color(1.0, 0.58, 0.18)
 const FROZEN: Color = Color(0.45, 0.8, 1.0)
 const LIVELY: Color = Color(0.4, 0.88, 0.5)
 const TIRED: Color = Color(0.55, 0.58, 0.68)
 const DEBT: Color = Color(1.0, 0.24, 0.26)
-const PANEL: Color = Color(0.07, 0.065, 0.11, 0.86)
-const FRAME: Color = Color(0.32, 0.3, 0.42)
 const GOLD: Color = Color(1.0, 0.8, 0.38)
 const HOT_TITLE: Color = Color(1.0, 0.62, 0.5)
 const TEXT: Color = Color(0.95, 0.93, 0.9)
@@ -48,8 +47,12 @@ const HEART: String = "
 ...###...
 ....#...."
 const HEART_STEP: float = 25.0
+## Над такими крупными надписями рисуется украшение.
+const BIG_TITLE: int = 40
 const BANNER_TIME: float = 1.8
 const HURT_TIME: float = 0.45
+## Игра проступает из темноты после начального экрана.
+const CURTAIN_TIME: float = 0.9
 const CANCEL_HINT: Array = ["Правая кнопка", "передумать"]
 
 @onready var _board: Control = $Board
@@ -72,6 +75,7 @@ var _wave: int = 0
 var _banner_left: float = 0.0
 var _hurt_left: float = 0.0
 var _last_health: int = 0
+var _curtain: float = 1.0
 
 
 func _ready() -> void:
@@ -87,6 +91,7 @@ func _ready() -> void:
 func show_session(session: Session, delta: float) -> void:
 	_session = session
 	_time += delta
+	_curtain = move_toward(_curtain, 0.0, minf(delta, 0.05) / CURTAIN_TIME)
 	_late_warmth = _follow(_late_warmth, session.mage.share(), delta)
 	_late_vigor = _follow(_late_vigor, session.mage.vigor_share(), delta)
 	_death_time = _death_time + delta if session.mage.dead else 0.0
@@ -136,7 +141,7 @@ func _draw_board() -> void:
 			heat_loss = float(_session.plan.from_mage) / _session.mage.max_warmth
 		else:
 			motion_loss = float(_session.plan.from_mage) / _session.mage.max_vigor
-	_panel(Rect2(24.0, 22.0, 322.0, 92.0), FRAME, 2.0)
+	_board.draw_style_box(Parts.make_box(Parts.PANEL, Parts.FRAME), Rect2(20.0, 18.0, 330.0, 100.0))
 	_draw_hearts()
 	_draw_bar(60.0, "Тепло", _session.mage.share(), _late_warmth, heat_loss, FROZEN, WARM)
 	_draw_bar(86.0, "Бодрость", _session.mage.vigor_share(), _late_vigor, motion_loss, TIRED, LIVELY)
@@ -145,6 +150,8 @@ func _draw_board() -> void:
 	_draw_slots()
 	if not _session.mage.dead and not _session.won:
 		_draw_hints()
+	if _curtain > 0.0:
+		_board.draw_rect(Rect2(-20.0, -20.0, 1320.0, 760.0), Color(0.0, 0.0, 0.0, smoothstep(0.0, 1.0, _curtain)))
 
 
 func _draw_bar(
@@ -177,7 +184,8 @@ func _draw_slots() -> void:
 	for n: int in _spells.size():
 		var chosen: bool = n == _chosen
 		var corner: Vector2 = Vector2(left + n * (SLOT.x + SLOT_GAP), 22.0)
-		_panel(Rect2(corner, SLOT), GOLD if chosen else FRAME, 3.0 if chosen else 2.0)
+		_board.draw_style_box(Parts.make_box(Parts.CHOSEN, GOLD, true) if chosen
+			else Parts.make_box(Parts.PANEL, Parts.FRAME), Rect2(corner, SLOT))
 		_write(corner + Vector2(9.0, 27.0), str(n + 1), 17, GOLD if chosen else FAINT)
 		for place: int in _spells[n].runes.size():
 			var rune: Rune = _spells[n].runes[place]
@@ -242,7 +250,9 @@ func _draw_victory() -> void:
 ## Строки по центру: текст, размер, высота, цвет.
 func _write_page(lines: Array[Array]) -> void:
 	for line: Array in lines:
-		_write(Vector2(640.0 - _width(line[0], line[1]) * 0.5, line[2]), line[0], line[1], line[3])
+		_write_title(line[2], line[0], line[1], line[3])
+		if line[1] >= BIG_TITLE:
+			_draw_ornament(line[2] - line[1] * 1.05, line[3])
 
 
 ## Счётчик сверху, а в начале волны ещё и крупная надпись.
@@ -257,8 +267,8 @@ func _draw_wave() -> void:
 			RuneIcons.ENEMY)
 	if _banner_left > 0.0:
 		var strength: float = minf(1.0, _banner_left / 0.5) * minf(1.0, (BANNER_TIME - _banner_left) / 0.2)
-		_write(Vector2(640.0 - _width("Волна %d" % _wave, 48) * 0.5, 190.0), "Волна %d" % _wave, 48,
-			Color(GOLD, strength))
+		_write_title(190.0, "Волна %d" % _wave, 50, Color(GOLD, strength))
+		_draw_ornament(212.0, Color(GOLD, strength))
 
 
 func _draw_hearts() -> void:
@@ -284,13 +294,26 @@ func _draw_hurt() -> void:
 			Color(DEBT, 0.5 * _hurt_left / HURT_TIME * (1.0 - n / 6.0)), false, 10.0)
 
 
-func _panel(area: Rect2, frame: Color, thickness: float) -> void:
-	_board.draw_rect(area, PANEL)
-	_board.draw_rect(area.grow(-thickness * 0.5), frame, false, thickness)
-	# Срезанные углы, чтобы рамка не выглядела как окно программы.
-	for corner: Vector2 in [area.position, Vector2(area.end.x - 4.0, area.position.y),
-			Vector2(area.position.x, area.end.y - 4.0), area.end - Vector2(4.0, 4.0)]:
-		_board.draw_rect(Rect2(corner, Vector2(4.0, 4.0)), Color(0.05, 0.05, 0.08))
+## Крупная надпись по центру шрифтом с засечками.
+func _write_title(y: float, text: String, size: int, color: Color) -> void:
+	var font: Font = Parts.title_font()
+	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var place: Vector2 = Vector2(roundf(640.0 - width * 0.5), y)
+	_board.draw_string_outline(font, place, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 8,
+		Color(0.03, 0.025, 0.06, color.a))
+	_board.draw_string(font, place, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
+
+
+## Две гаснущие к краям черты и ромб между ними.
+func _draw_ornament(y: float, color: Color) -> void:
+	for n: int in 5:
+		var half: float = 4.0 - absf(n - 2.0) * 2.0
+		_board.draw_rect(Rect2(640.0 - half - 1.0, y + (n - 2) * 2.0, half * 2.0 + 2.0, 2.0), color)
+	for n: int in 14:
+		for side: float in [-1.0, 1.0]:
+			var x: float = 640.0 + side * (18.0 + n * 10.0)
+			_board.draw_rect(Rect2(minf(x, x + side * 10.0), y, 10.0, 2.0),
+				Color(color, color.a * (1.0 - n / 14.0)))
 
 
 func _write(place: Vector2, text: String, size: int, color: Color) -> void:
