@@ -5,6 +5,7 @@
 | Godot | 4.8 stable | в ней делаем игру | winget, `GodotEngine.GodotEngine` | `%USERPROFILE%\Tools\Godot` |
 | Шаблоны экспорта Godot (только Windows) | 4.8 stable | из них собирается игра для игроков | [официальный GitHub Godot](https://github.com/godotengine/godot/releases/tag/4.8-stable), SHA-256 сверен | `%APPDATA%\Godot\export_templates\4.8.stable` |
 | Git | 2.45.1 | хранит версии проекта | уже был установлен | `C:\Program Files\Git` |
+| GitHub CLI (`gh`) | 2.108.0 | заливает проект на GitHub | winget, `GitHub.cli` | `C:\Program Files\GitHub CLI` |
 
 ## Как открыть проект
 
