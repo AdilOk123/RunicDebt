@@ -1,4 +1,4 @@
-## Восемь ботов разной ловкости проходят волны: грубая оценка сложности, закон долга и время шага.
+## Восемь ботов разной ловкости проходят волны, у второй половины дрожит рука: грубая оценка сложности, закон долга и время шага.
 ## Веселье и понятность они проверить не могут. Запуск: <Godot> --headless --path . -s res://tools/bots/bot.gd
 extends SceneTree
 const Session: GDScript = preload("res://sim/session.gd")
@@ -14,7 +14,7 @@ func _initialize() -> void:
 	var types: Array[EnemyType] = [load("res://game/enemies/runner.tres"), load("res://game/enemies/shooter.tres")]
 	var threads: Array[Thread] = []
 	for skill: int in 8:
-		var spells: Array = [spell([&"nearby_water",&"heat",&"projectile"]), spell([&"self",&"motion",&"wave"]), spell([&"enemy",&"heat",&"projectile"])]
+		var spells: Array = [spell([&"nearby_water",&"heat",&"projectile"]), spell([&"earth",&"motion",&"wave"]), spell([&"enemy",&"heat",&"projectile"])]
 		var t: Thread = Thread.new(); t.start(run.bind(skill, room.build_world(mats), spells, room.build_waves(types), room.doors(), room.start_point())); threads.append(t)
 	for t: Thread in threads: print(t.wait_to_finish())
 	quit()
@@ -22,7 +22,7 @@ func run(skill: int, world: Variant, spells: Array, waves: Array[Array], doors: 
 	var r: RandomNumberGenerator = RandomNumberGenerator.new(); r.seed = skill
 	var react: int = [20, 30, 45, 60, 75, 30, 45, 60][skill]
 	var s: Variant = Session.new(world, load("res://game/player/player_settings.tres"), spells[0], start, waves, doors)
-	var wait: int = 0; var hunt: int = 0; var casts: int = 0; var log: String = ""; var last: int = 0; var move: float = 1.0
+	var wait: int = 0; var hunt: int = 0; var casts: int = 0; var log: String = ""; var last: int = 0; var move: float = 1.0; var flee: int = 0; var away: float = 1.0
 	var worst: int = 0; var total: int = 0; var n: int = 0
 	var law: Vector2i = Vector2i(s.total_energy(), s.total_motion())
 	while n < 60 * 150 and not s.mage.dead and not s.won:
@@ -39,10 +39,9 @@ func run(skill: int, world: Variant, spells: Array, waves: Array[Array], doors: 
 			if wait <= 0:
 				for k: int in [2, 0]:
 					s.choose(spells[k])
-					var plan: Variant = load("res://sim/spells/spell_plan.gd").make(s.world, s.mage, s.center(), spells[k], s.enemies)
 					var f: Variant = s.predict_flight(aim)
-					if plan.from_mage < 45000 and f.position.distance_to(near.center()) < 40: cast = true; break
-				if not cast and to.length() < 90: s.choose(spells[1]); cast = s.mage.vigor_share() > 0.8
+					if f.position.distance_to(near.center()) < 40: cast = true; break
+				if not cast and to.length() < 90: s.choose(spells[1]); cast = true
 				if cast: wait = react; casts += 1
 				elif to.length() > 130: hunt = 60
 			if hunt > 0:
@@ -52,6 +51,9 @@ func run(skill: int, world: Variant, spells: Array, waves: Array[Array], doors: 
 		for shot: Variant in s.projectiles:
 			if shot.owner != null and shot.position.distance_to(s.center()) < 120 and skill % 2 == 0: jump = true
 		if s.body.in_water() > 0: jump = true
+		if s.mage.just_hurt: flee = 45; away = -away
+		if flee > 0: flee -= 1; move = away; jump = jump or flee == 40
+		if cast: aim = aim.rotated(deg_to_rad(r.randfn(0.0, [0.0, 0.0, 0.0, 0.0, 8.0, 8.0, 14.0, 14.0][skill])))
 		var t0: int = Time.get_ticks_usec()
 		s.step(move, jump, true, false, cast, aim)
 		var dt: int = Time.get_ticks_usec() - t0; total += dt; worst = maxi(worst, dt)

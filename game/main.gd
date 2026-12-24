@@ -12,8 +12,10 @@ const WorldView: GDScript = preload("res://game/rooms/world_view.gd")
 const PlayerView: GDScript = preload("res://game/player/player_view.gd")
 const SpellView: GDScript = preload("res://game/spells/spell_view.gd")
 const SpellEditor: GDScript = preload("res://game/spells/spell_editor.gd")
+const Enemy: GDScript = preload("res://sim/enemies/enemy.gd")
 const EnemyType: GDScript = preload("res://sim/enemies/enemy_type.gd")
 const EnemyView: GDScript = preload("res://game/enemies/enemy_view.gd")
+const FlashView: GDScript = preload("res://game/spells/flash_view.gd")
 const Hud: GDScript = preload("res://game/hud.gd")
 const Effects: GDScript = preload("res://game/effects.gd")
 const GlowView: GDScript = preload("res://game/glow_view.gd")
@@ -26,6 +28,11 @@ const MAGIC_MOUSE: String = "res://game/debug/magic_mouse.gd"
 ## Скорость времени, пока игрок целится, и как быстро она меняется.
 const AIMING_TIME_SCALE: float = 0.15
 const TIME_SCALE_CHANGE: float = 9.0
+## Удар на миг останавливает время, поэтому чувствуется весомым: сколько секунд и как сильно.
+## Последний враг волны падает медленно и красиво.
+const HURT_HOLD: Vector2 = Vector2(0.05, 0.05)
+const KILL_HOLD: Vector2 = Vector2(0.09, 0.05)
+const LAST_KILL_HOLD: Vector2 = Vector2(0.55, 0.28)
 ## С этим параметром игра сама закрывается через секунду: так сборка проверяет запуск.
 const CHECK_ARGUMENT: String = "--check"
 ## Движку нужно время, чтобы доиграть и отпустить звуки, иначе при выходе он пишет ошибку.
@@ -49,6 +56,7 @@ const LANTERN_STRENGTH: float = 1.1
 @onready var _enemy_view: EnemyView = $Enemies
 @onready var _player_view: PlayerView = $Player
 @onready var _spell_view: SpellView = $Spells
+@onready var _flashes: FlashView = $Flashes
 @onready var _effects: Effects = $Effects
 @onready var _glow: GlowView = $Glow
 @onready var _sounds: SoundView = $Sounds
@@ -65,6 +73,8 @@ var _aiming: bool = false
 var _cast_requested: bool = false
 var _aim: Vector2 = Vector2.RIGHT
 var _was_wet: bool = false
+var _hold_left: float = 0.0
+var _hold_scale: float = 1.0
 var _dead_steps: int = 0
 var _magic_mouse: Node2D
 ## Только в собранной игре, в редакторе и тестах null.
@@ -74,7 +84,7 @@ var _journal: Journal
 func _ready() -> void:
 	for spell: Spell in first_spells:
 		_spells.append(spell.copy())
-	_spell_editor.setup(_spells, rune_book, player_settings)
+	_spell_editor.setup(_spells, rune_book)
 	_spell_editor.opened.connect(_stop_aiming)
 	_spell_editor.opened.connect(_hud.learn.bind(&"editor"))
 	_spell_editor.slot_chosen.connect(_choose_spell)
@@ -151,11 +161,15 @@ func _physics_process(_delta: float) -> void:
 	_world_view.refresh()
 	_spell_view.after_step(_aim)
 	_enemy_view.after_step()
+	_flashes.after_step(_session.cast_aim)
 	_effects.after_step()
+	_feel_blows()
 	_sounds.after_step()
 	_watch_splash()
 	if _journal != null:
 		_journal.after_step(_session)
+	if _session.cast_plan != null:
+		_player_view.on_cast(_session.cast_aim)
 	if absf(_session.body.speed_x) > player_settings.run_speed * 0.8:
 		_hud.learn(&"run")
 	if _session.body.just_jumped:
@@ -173,21 +187,39 @@ func _process(delta: float) -> void:
 	_read_aim()
 	# Прицел читаем каждый кадр: при замедлении шаги игры идут редко.
 	var real_delta: float = delta / Engine.time_scale
-	Engine.time_scale = move_toward(
-		Engine.time_scale, AIMING_TIME_SCALE if _aiming else 1.0, TIME_SCALE_CHANGE * real_delta)
+	var wanted: float = AIMING_TIME_SCALE if _aiming else 1.0
+	_hold_left -= real_delta
+	if _hold_left > 0.0:
+		Engine.time_scale = minf(wanted, _hold_scale)
+	else:
+		Engine.time_scale = move_toward(Engine.time_scale, wanted, TIME_SCALE_CHANGE * real_delta)
 	_player_view.position = _previous_feet.lerp(_feet(), Engine.get_physics_interpolation_fraction())
 	_player_view.animate(
-		delta, _session.body.speed_x / player_settings.run_speed, _session.mage.share(),
-		_session.mage.stunned, _session.body.on_floor)
+		delta, _session.body.speed_x / player_settings.run_speed, _session.body.on_floor)
 	_player_view.blinking = _session.mage.is_immune() and not _session.mage.dead
 	var essence_color: Color = RuneIcons.color(_session.spell.runes[1])
 	_player_view.hold_spell(real_delta, _aim, _session.plan != null, essence_color)
 	_light_up()
 	_sounds.aiming = _session.plan != null
-	position = _effects.shake_offset(real_delta)
+	transform = _effects.view_transform(real_delta)
 	_hud.show_session(_session, real_delta)
 	if _journal != null:
 		_journal.after_frame(real_delta)
+
+
+## Попадание, гибель врага и конец волны на миг замедляют время.
+func _feel_blows() -> void:
+	if _session.wave_cleared:
+		_hold(LAST_KILL_HOLD)
+	elif not _session.fallen.is_empty():
+		_hold(KILL_HOLD)
+	elif _session.enemies.any(func(enemy: Enemy) -> bool: return enemy.vitals.just_hurt):
+		_hold(HURT_HOLD)
+
+
+func _hold(length_and_scale: Vector2) -> void:
+	_hold_left = length_and_scale.x
+	_hold_scale = length_and_scale.y
 
 
 ## Герой влетел в воду или выскочил из неё: брызги и звук тем сильнее, чем быстрее.
@@ -212,6 +244,7 @@ func _light_up() -> void:
 		_glow.add(hand, 26.0, Color(color, 0.75))
 		_glow.add(hand, 7.0, Color.WHITE)
 	_enemy_view.light_up(_world_view, _glow)
+	_flashes.light_up(_world_view, _glow)
 	_spell_view.light_up(_world_view, _glow)
 	_world_view.show_lights()
 
@@ -219,7 +252,7 @@ func _light_up() -> void:
 func _read_aim() -> void:
 	if _magic_mouse != null and Input.is_action_just_pressed("debug_toggle"):
 		_magic_mouse.visible = not _magic_mouse.visible
-	if _magic_mouse != null and _magic_mouse.visible or _session.mage.dead or _session.mage.stunned:
+	if _magic_mouse != null and _magic_mouse.visible or _session.mage.dead:
 		_aiming = false
 		return
 	var stick: Vector2 = Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
@@ -257,6 +290,7 @@ func _stop_aiming() -> void:
 	_aiming = false
 	_cast_requested = false
 	_session.plan = null
+	_hold_left = 0.0
 	Engine.time_scale = 1.0
 
 
@@ -271,8 +305,10 @@ func _restart() -> void:
 		room.build_waves(enemy_types), room.doors())
 	_aiming = false
 	_cast_requested = false
+	_hold_left = 0.0
 	_world_view.show_world(_session.world)
 	_spell_view.setup(_session)
+	_flashes.setup(_session)
 	_enemy_view.setup(_session)
 	_effects.setup(_session)
 	_dead_steps = 0

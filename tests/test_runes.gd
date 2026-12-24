@@ -94,23 +94,8 @@ func test_still_water_wakes_in_pond() -> void:
 	check_equal(world.total_motion(), motion, "движение не пропало")
 
 
-func test_taking_motion_from_self_stuns_and_passes() -> void:
-	var session: Session = _session(0, _spell([&"self", &"motion", &"wave"]))
-	_cast(session, Vector2.LEFT)
-	check(not session.mage.stunned, "первый раз не цепенеет")
-	session.step(0.0, false, false, true, false, Vector2.LEFT)
-	check(session.plan.stuns_mage, "об оцепенении предупредили")
-	_cast(session, Vector2.LEFT)
-	check(session.mage.stunned and not session.mage.dead, "оцепенел, но жив")
-	var seconds: float = 0.0
-	while session.mage.stunned and seconds < 20.0:
-		_wait(session, 6)
-		seconds += 0.1
-	check(seconds > 1.0 and seconds < 8.0, "оцепенение прошло за %.1f с" % seconds)
-
-
 func test_motion_throws_mage_up() -> void:
-	for ids: Array in [[&"self", &"motion", &"wave"], [&"self", &"motion", &"projectile"]]:
+	for ids: Array in [[&"earth", &"motion", &"wave"], [&"earth", &"motion", &"projectile"]]:
 		var session: Session = _session(0, _spell(ids))
 		var ground: float = session.body.y
 		var highest: float = ground
@@ -128,7 +113,7 @@ func test_wave_lights_wood_and_throws_water() -> void:
 	_cast(heat, Vector2.RIGHT)
 	_wait(heat, 4)
 	check(heat.world.count_of(&"fire") > 8, "волна подожгла: %d" % heat.world.count_of(&"fire"))
-	var push: Session = _session(0, _spell([&"self", &"motion", &"wave"]))
+	var push: Session = _session(0, _spell([&"earth", &"motion", &"wave"]))
 	_fill(push.world, Rect2i(31, FLOOR_Y - 5, 3, 5), &"water")
 	_cast(push, Vector2.RIGHT)
 	var far: int = 0
@@ -139,7 +124,7 @@ func test_wave_lights_wood_and_throws_water() -> void:
 
 
 func test_wave_from_above_splashes_pond() -> void:
-	var session: Session = _session(200, _spell([&"self", &"motion", &"wave"]))
+	var session: Session = _session(200, _spell([&"earth", &"motion", &"wave"]))
 	session.body.x = 32.0 * CellWorld.CELL
 	session.body.y -= 3.0 * CellWorld.CELL
 	_cast(session, Vector2.DOWN)
@@ -156,14 +141,14 @@ func test_wave_from_above_splashes_pond() -> void:
 func test_choosing_spell_while_aiming_updates_plan() -> void:
 	var session: Session = _session(200, _spell([&"nearby_water", &"heat", &"projectile"]))
 	session.step(0.0, false, false, true, false, Vector2.UP)
-	check_equal(session.plan.from_mage, 0, "платит пруд")
-	session.choose(_spell([&"self", &"motion", &"wave"]))
+	check_equal(session.plan.from_earth, 0, "платит пруд")
+	session.choose(_spell([&"earth", &"motion", &"wave"]))
 	check_equal(session.plan.essence, Rune.Essence.MOTION, "теперь движение")
-	check_equal(session.plan.from_world, 0, "теперь платит маг")
+	check_equal(session.plan.from_source, 0, "теперь платит земля")
 
 
 func test_projectile_bounces() -> void:
-	var session: Session = _session(0, _spell([&"self", &"heat", &"projectile", &"bounce"]))
+	var session: Session = _session(0, _spell([&"earth", &"heat", &"projectile", &"bounce"]))
 	var flight: Projectile = session.predict_flight(Vector2(1.0, -1.0))
 	check_equal(flight.turns.size(), 3, "отскоков")
 	check(flight.landed, "в конце ударил")
@@ -202,12 +187,9 @@ func _random_play(run_seed: int, room: RoomData) -> Dictionary:
 		if random.randf() < 0.02:
 			spell.remove_change()
 		if session.mage.dead:
-			# Чтобы проверка не кончалась на первой смерти, забираем тепло из стены.
+			# Чтобы проверка не кончалась на первой смерти.
 			session.mage.dead = false
 			session.mage.health = session.mage.max_health()
-			var needed: int = session.mage.max_warmth - session.mage.warmth
-			session.world.heat[0] -= needed
-			session.mage.warmth += needed
 		session.step(move, random.randf() < 0.1, random.randf() < 0.8, random.randf() < 0.3,
 			random.randf() < 0.05, Vector2.from_angle(random.randf_range(-PI, PI)))
 		casts += 1 if session.cast_plan != null else 0

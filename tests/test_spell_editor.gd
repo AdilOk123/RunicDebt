@@ -18,12 +18,12 @@ func test_open_change_close() -> void:
 	await _press("spell_editor")
 	check(_editor.visible and tree.paused, "открылся и поставил паузу")
 	var tick: int = _main._session.world.tick
-	_card(&"self").pressed.emit()
+	_card(&"earth").pressed.emit()
 	_card(&"wave").pressed.emit()
 	_card(&"bounce").pressed.emit()
-	check_equal(_main._session.spell.sentence(), "Я сам → тепло → волна → отскок", "собрали")
+	check_equal(_main._session.spell.sentence(), "Земля → тепло → волна → отскок", "собрали")
 	_card(&"").pressed.emit()
-	check_equal(_main._session.spell.sentence(), "Я сам → тепло → волна", "сняли изменение")
+	check_equal(_main._session.spell.sentence(), "Земля → тепло → волна", "сняли изменение")
 	await _press("spell_3")
 	check(_main._session.spell == _main._spells[2], "выбрали третье")
 	await tree.physics_frame
@@ -32,7 +32,7 @@ func test_open_change_close() -> void:
 	await _press("spell_editor")
 	check(not _editor.visible and not tree.paused, "закрылся с первого нажатия")
 	_main._restart()
-	check_equal(_main._spells[0].sentence(), "Я сам → тепло → волна", "после смерти руны остались")
+	check_equal(_main._spells[0].sentence(), "Земля → тепло → волна", "после смерти руны остались")
 	check_equal(_main.first_spells[0].sentence(), before, "исходное заклинание не тронуто")
 	await _finish()
 

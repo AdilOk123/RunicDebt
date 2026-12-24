@@ -50,11 +50,11 @@ extends Resource
 @export_group("Тепло")
 ## 1 = нагреть одну клетку на градус. Заклинание «снаряд» стоит 4500.
 @export var max_warmth: float = 5000.0
-## Сколько тепла маг набирает в секунду при 20 градусах вокруг.
+## Сколько тепла набирает в секунду при 20 градусах вокруг.
 @export var warm_up_per_second: float = 200.0
 ## Из какого круга он его берёт, в клетках.
 @export var warm_up_cells: float = 4.0
-## Ниже этой доли тепла маг начинает замедляться, вплоть до frozen_run_scale.
+## Ниже этой доли тепла начинает замедляться, вплоть до frozen_run_scale.
 @export var frozen_below: float = 0.4
 @export var frozen_run_scale: float = 0.6
 
@@ -63,5 +63,5 @@ extends Resource
 @export var max_vigor: float = 130.0
 ## Сколько бодрости в секунду даёт земля под ногами.
 @export var vigor_per_second: float = 20.0
-## Ушедший в минус маг цепенеет, пока не наберёт эту долю.
+## Оставшись без бодрости, цепенеет, пока не наберёт эту долю.
 @export var wakes_at: float = 0.2

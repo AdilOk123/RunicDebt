@@ -54,6 +54,7 @@ func _init() -> void:
 	_save("story_guitar", _story_guitar(), 0.15, true, true)
 	_save("story_beat", _story_beat(), 0.16, true, true)
 	_save("story_wind", _wind(8.0 + SEAM, 620.0, 160.0, 0.125), 0.022, true)
+	_save("wave_clear", _wave_clear(), 0.13)
 	quit(1 if _failed else 0)
 
 
@@ -104,18 +105,26 @@ func _hurt() -> PackedFloat32Array:
 
 func _enemy_hurt() -> PackedFloat32Array:
 	var sound: PackedFloat32Array = _tone(0.24, 420.0, 170.0, 0.07, 24.0, 0.1)
-	return _mix(sound, _hiss(0.16, 2600.0, 500.0, 200.0, 0.001, 0.035), 0.7)
+	sound = _mix(sound, _hiss(0.16, 2600.0, 500.0, 200.0, 0.001, 0.035), 0.7)
+	# Низкий толчок: удар слышно телом.
+	return _mix(sound, _tone(0.24, 150.0, 48.0, 0.06), 1.1)
 
 
 func _enemy_fall() -> PackedFloat32Array:
 	var sound: PackedFloat32Array = _tone(0.6, 330.0, 45.0, 0.17, 13.0, 0.12)
-	return _mix(sound, _hiss(0.5, 1800.0, 200.0, 90.0, 0.002, 0.12), 0.9)
+	sound = _mix(sound, _hiss(0.5, 1800.0, 200.0, 90.0, 0.002, 0.12), 0.9)
+	sound = _mix(sound, _tone(0.5, 110.0, 34.0, 0.15), 1.2)
+	# Осколки звенят, разлетаясь.
+	for n: int in 6:
+		var pitch: float = [1175.0, 1480.0, 988.0, 1760.0, 1319.0, 880.0][n]
+		_mix_at(sound, _tone(0.14, pitch, pitch * 0.94, 0.035), 0.16, 0.05 + n * 0.055)
+	return sound
 
 
 ## Рык нарастает столько же, сколько длится замах.
 func _growl() -> PackedFloat32Array:
-	var sound: PackedFloat32Array = _tone(0.42, 85.0, 130.0, 1.0, 31.0, 0.22)
-	sound = _mix(sound, _hiss(0.42, 500.0, 900.0, 120.0, 0.35, 0.05), 0.7)
+	var sound: PackedFloat32Array = _tone(0.6, 85.0, 130.0, 1.0, 31.0, 0.22)
+	sound = _mix(sound, _hiss(0.6, 500.0, 900.0, 120.0, 0.52, 0.05), 0.7)
 	for n: int in sound.size():
 		sound[n] *= 0.35 + 0.65 * n / sound.size()
 	return sound
@@ -127,8 +136,8 @@ func _lunge() -> PackedFloat32Array:
 
 
 func _charge() -> PackedFloat32Array:
-	var sound: PackedFloat32Array = _tone(0.85, 220.0, 640.0, 3.0, 9.0, 0.02)
-	sound = _mix(sound, _tone(0.85, 331.0, 966.0, 3.0), 0.4)
+	var sound: PackedFloat32Array = _tone(1.1, 220.0, 640.0, 3.0, 9.0, 0.02)
+	sound = _mix(sound, _tone(1.1, 331.0, 966.0, 3.0), 0.4)
 	for n: int in sound.size():
 		sound[n] *= pow(float(n) / sound.size(), 1.5)
 	return sound
@@ -145,6 +154,14 @@ func _appear() -> PackedFloat32Array:
 	for n: int in sound.size():
 		var share: float = float(n) / sound.size()
 		sound[n] *= share * minf(1.0, (1.0 - share) * 8.0)
+	return sound
+
+
+## Короткий подъём из трёх нот: волна отбита.
+func _wave_clear() -> PackedFloat32Array:
+	var sound: PackedFloat32Array = _silence(1.4)
+	for n: int in 3:
+		_mix_at(sound, _pluck([440.0, 587.0, 880.0][n], 0.26), 1.0, n * 0.09)
 	return sound
 
 

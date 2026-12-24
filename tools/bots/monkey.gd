@@ -11,8 +11,8 @@ func play() -> void:
 	await process_frame
 	var session: Object = main._session
 	var law: Vector2i = Vector2i(session.total_energy(), session.total_motion())
-	var casts: int = 0; var pauses: int = 0; var stuns: int = 0; var deaths: int = 0; var broken: int = 0; var restarts: int = 0
-	var was_paused: bool = false; var was_stunned: bool = false; var was_dead: bool = false
+	var casts: int = 0; var pauses: int = 0; var deaths: int = 0; var broken: int = 0; var restarts: int = 0
+	var was_paused: bool = false; var was_dead: bool = false
 	for n: int in 3600:
 		if r.randf() < 0.25:
 			var name: String = ACTIONS[r.randi_range(0, ACTIONS.size() - 1)]
@@ -28,9 +28,8 @@ func play() -> void:
 		if n % 30 == 0 and Vector2i(session.total_energy(), session.total_motion()) != law: broken += 1
 		casts += 1 if session.cast_plan != null and not paused else 0
 		pauses += 1 if paused and not was_paused else 0
-		stuns += 1 if session.mage.stunned and not was_stunned else 0
 		deaths += 1 if session.mage.dead and not was_dead else 0
 		if paused != (main._spell_editor.visible or main._pause_menu.visible): broken += 1000
-		was_paused = paused; was_stunned = session.mage.stunned; was_dead = session.mage.dead
-	print("сид %d: выстрелов %d, пауз %d, оцепенений %d, смертей %d, рестартов %d, НАРУШЕНИЙ %d" % [OS.get_cmdline_user_args()[0].to_int(), casts, pauses, stuns, deaths, restarts, broken])
+		was_paused = paused; was_dead = session.mage.dead
+	print("сид %d: выстрелов %d, пауз %d, смертей %d, рестартов %d, НАРУШЕНИЙ %d" % [OS.get_cmdline_user_args()[0].to_int(), casts, pauses, deaths, restarts, broken])
 	quit()

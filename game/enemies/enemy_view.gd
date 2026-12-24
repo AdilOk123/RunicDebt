@@ -62,6 +62,9 @@ const ICE: Color = Color(0.75, 0.94, 1.0)
 const DANGER: Color = Color(1.0, 0.36, 0.28)
 const FLASH_TIME: float = 0.13
 const LEG_HEIGHT: float = 4.0
+## От удара враг сжимается, а в полёте кувыркается.
+const PUNCH_TIME: float = 0.22
+const TUMBLE: float = 0.0016
 const STRIDE_LENGTH: float = 46.0
 
 var _session: Session
@@ -71,6 +74,7 @@ var _white: Dictionary[StringName, ImageTexture] = {}
 var _before: Dictionary[Enemy, Vector2] = {}
 var _now: Dictionary[Enemy, Vector2] = {}
 var _flash: Dictionary[Enemy, float] = {}
+var _punch: Dictionary[Enemy, float] = {}
 var _stride: Dictionary[Enemy, float] = {}
 var _time: float = 0.0
 
@@ -90,13 +94,14 @@ func setup(session: Session) -> void:
 	_before.clear()
 	_now.clear()
 	_flash.clear()
+	_punch.clear()
 	_stride.clear()
 
 
 ## Вызывается после каждого шага игры.
 func after_step() -> void:
 	for enemy: Enemy in _session.fallen:
-		for memory: Dictionary in [_before, _now, _flash, _stride]:
+		for memory: Dictionary in [_before, _now, _flash, _punch, _stride]:
 			memory.erase(enemy)
 	for enemy: Enemy in _session.enemies:
 		var feet: Vector2 = _feet_of(enemy)
@@ -105,6 +110,7 @@ func after_step() -> void:
 		_stride[enemy] = _stride.get(enemy, 0.0) + absf(feet.x - _before[enemy].x) / STRIDE_LENGTH
 		if enemy.vitals.just_hurt:
 			_flash[enemy] = FLASH_TIME
+			_punch[enemy] = PUNCH_TIME
 
 
 ## Глаза и разломы освещают комнату вокруг.
@@ -126,6 +132,8 @@ func _process(delta: float) -> void:
 	_time += delta
 	for enemy: Enemy in _flash:
 		_flash[enemy] -= delta
+	for enemy: Enemy in _punch:
+		_punch[enemy] = maxf(0.0, _punch[enemy] - delta)
 	queue_redraw()
 
 
@@ -165,11 +173,14 @@ func _draw_body(enemy: Enemy) -> void:
 			shape = Vector2(1.25, 0.82)
 	if enemy.thrown:
 		shape = Vector2(0.88, 1.12)
+	var punch: float = _punch.get(enemy, 0.0) / PUNCH_TIME
+	shape *= Vector2(1.0 + 0.45 * punch, 1.0 - 0.35 * punch)
 	# Замёрзший мелко дрожит.
 	if share < 0.35 and not enemy.trapped:
 		place.x += sin(_time * 50.0)
-	draw_set_transform_matrix(Transform2D(
-		Vector2(shape.x * enemy.facing, 0.0), Vector2(0.0, shape.y), place))
+	var tilt: float = clampf(enemy.body.speed_x * TUMBLE, -0.6, 0.6) if enemy.thrown else 0.0
+	draw_set_transform_matrix(Transform2D(tilt, place) * Transform2D(
+		Vector2(shape.x * enemy.facing, 0.0), Vector2(0.0, shape.y), Vector2.ZERO))
 	var stride: float = _stride.get(enemy, 0.0) * TAU
 	for side: float in [-1.0, 1.0]:
 		var forward: float = roundf(sin(stride) * side * 2.0) * DOT if enemy.body.on_floor else side * 2.0

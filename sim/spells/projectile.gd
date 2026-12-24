@@ -14,6 +14,9 @@ var energy: int
 var blast_cells: float
 var push_speed: float
 var damage: int
+## Как далеко жар ранит, в точках экрана, и с какой скоростью отбрасывает.
+var hurt_reach: float
+var heat_push: float
 ## Кто выстрелил: null означает мага, иначе враг.
 var owner: RefCounted
 var bounces_left: int
@@ -36,6 +39,8 @@ func _init(
 	blast_cells = form.reach(what)
 	push_speed = form.push_speed
 	damage = form.heat_damage
+	hurt_reach = maxf(blast_cells, form.hurt_cells) * CellWorld.CELL
+	heat_push = form.heat_push
 	bounces_left = bounces
 
 

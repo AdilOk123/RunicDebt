@@ -4,3 +4,6 @@
 
 [resource]
 script = ExtResource("1")
+max_health = 8
+immune_time = 1.5
+burns_at = 200.0

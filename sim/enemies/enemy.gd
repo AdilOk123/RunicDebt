@@ -41,6 +41,8 @@ var aim: Vector2 = Vector2.LEFT
 var trapped: bool = false
 ## Летит от чужого толчка и сам не управляет собой.
 var thrown: bool = false
+## С какой силой и куда его толкнули на этом шаге.
+var last_blow: Vector2 = Vector2.ZERO
 ## Выстрелил на этом шаге.
 var just_shot: bool = false
 
@@ -84,6 +86,7 @@ func progress() -> float:
 
 func step(world: CellWorld, target: Vector2, hunting: bool) -> void:
 	just_shot = false
+	last_blow = Vector2.ZERO
 	_ticks += 1
 	timer = maxi(0, timer - 1)
 	if state == State.APPEARING:
@@ -116,6 +119,7 @@ func step(world: CellWorld, target: Vector2, hunting: bool) -> void:
 
 ## Чужое движение бросает врага. Пока не приземлится, он беспомощен.
 func throw(velocity: Vector2) -> void:
+	last_blow = velocity
 	if velocity == Vector2.ZERO or trapped:
 		return
 	body.push(Vector2(velocity.x, minf(velocity.y, -THROW_LIFT)))

@@ -1,5 +1,5 @@
 extends Node2D
-## Мелочи, от которых мир живой: искры, брызги, иней, пылинки и тряска экрана.
+## Мелочи, от которых мир живой: искры, осколки, брызги, иней, пылинки и тряска экрана.
 ## Только картинка. На правила и на энергию не влияет.
 
 const CellWorld: GDScript = preload("res://sim/cell_world.gd")
@@ -8,8 +8,18 @@ const Rune: GDScript = preload("res://sim/spells/rune.gd")
 const Projectile: GDScript = preload("res://sim/spells/projectile.gd")
 const Enemy: GDScript = preload("res://sim/enemies/enemy.gd")
 const Wave: GDScript = preload("res://sim/spells/wave.gd")
+const EnemyView: GDScript = preload("res://game/enemies/enemy_view.gd")
 const DOT: float = 2.0
-const MOST: int = 500
+const MOST: int = 900
+## Быстрая искра рисуется чёрточкой.
+const STREAK_SPEED: float = 130.0
+const STREAK_TIME: float = 0.02
+## Тяжёлые осколки отскакивают от камня.
+const BOUNCING_WEIGHT: float = 300.0
+## Насколько картинка приближается от удара и как быстро возвращается.
+const KILL_ZOOM: float = 0.022
+const LAST_KILL_ZOOM: float = 0.055
+const ZOOM_RECOVERY: float = 5.0
 const LOOKS_PER_STEP: int = 70
 const DUST_COUNT: int = 34
 const EMBER: Color = Color(1.0, 0.6, 0.2)
@@ -35,6 +45,8 @@ var _lives: PackedFloat32Array = []
 var _weights: PackedFloat32Array = []
 var _dust: PackedVector2Array = []
 var _shake: float = 0.0
+var _zoom: float = 0.0
+var _zoom_place: Vector2 = Vector2.ZERO
 var _time: float = 0.0
 
 
@@ -47,6 +59,7 @@ func setup(session: Session) -> void:
 	_lives.clear()
 	_weights.clear()
 	_shake = 0.0
+	_zoom = 0.0
 	if _dust.is_empty():
 		for n: int in DUST_COUNT:
 			_dust.append(Vector2(_random.randf() * 1280.0, _random.randf() * 720.0))
@@ -57,11 +70,13 @@ func after_step() -> void:
 	_watch_world()
 	if _session.cast_plan != null:
 		var heat: bool = _session.cast_plan.essence == Rune.Essence.HEAT
-		var cells: PackedInt32Array = _session.cast_plan.cells
+		var cells: PackedInt32Array = _session.cast_plan.cells + _session.cast_plan.earth_cells
 		for n: int in mini(40, cells.size()):
 			_add(_middle_of(cells[_random.randi_range(0, cells.size() - 1)]),
 				_away(50.0) + Vector2.UP * 40.0, SNOW if heat else STILL, 0.7, 60.0)
-		shake(1.5)
+		_spray(_session.center() + _session.cast_aim * 24.0, _session.cast_aim * 260.0, 14,
+			EMBER if heat else MOVED, EMBER_HOT if heat else DROP)
+		shake(2.0)
 	for projectile: Projectile in _session.projectiles:
 		var heat: bool = projectile.essence == Rune.Essence.HEAT
 		_add(projectile.position + _away(5.0), projectile.direction * -60.0 + _away(40.0),
@@ -72,12 +87,19 @@ func after_step() -> void:
 		_sweep(wave)
 	for enemy: Enemy in _session.enemies:
 		if enemy.vitals.just_hurt:
-			_scatter(enemy.center(), 12, BLOOD, EMBER_HOT, 170.0)
-			shake(2.5)
+			_spray(enemy.center(), _blow_of(enemy), 22, EMBER_HOT, BLOOD)
+			shake(3.5)
 	for enemy: Enemy in _session.fallen:
 		var frozen: bool = enemy.vitals.killed_by in [&"cold", &"ice"]
-		_scatter(enemy.center(), 46, SNOW if frozen else BLOOD, DROP if frozen else EMBER_HOT, 260.0)
-		shake(4.0)
+		_shatter(enemy, frozen)
+		_spray(enemy.center(), _blow_of(enemy) * 1.3, 34, SNOW if frozen else EMBER_HOT,
+			DROP if frozen else BLOOD)
+		# Тепло и движение погибшего возвращаются в мир: огоньки медленно всплывают.
+		for n: int in 14:
+			_add(enemy.center() + _away(20.0), _away(40.0) + Vector2.UP * 30.0,
+				SNOW if frozen else EMBER, _random.randf_range(0.9, 1.7), -70.0)
+		shake(5.0)
+		zoom_in(enemy.center(), LAST_KILL_ZOOM if _session.wave_cleared else KILL_ZOOM)
 	if _session.mage.just_hurt:
 		_scatter(_session.center(), 22, HURT, SNOW, 200.0)
 		shake(LONGEST_SHAKE)
@@ -87,6 +109,34 @@ func _scatter(place: Vector2, count: int, color: Color, other: Color, speed: flo
 	for n: int in count:
 		_add(place + _away(12.0), _away(speed) + Vector2.UP * 50.0, color if n % 3 else other,
 			_random.randf_range(0.3, 0.9), 380.0)
+
+
+## Сноп искр вдоль удара.
+func _spray(place: Vector2, blow: Vector2, count: int, color: Color, other: Color) -> void:
+	for n: int in count:
+		_add(place + _away(8.0),
+			blow.rotated(_random.randf_range(-0.55, 0.55)) * _random.randf_range(0.3, 1.5) + _away(60.0),
+			color if n % 3 else other, _random.randf_range(0.2, 0.6), 220.0)
+
+
+## Враг рассыпается на точки своего рисунка. Замёрзший на ледяные.
+func _shatter(enemy: Enemy, frozen: bool) -> void:
+	var rows: PackedStringArray = EnemyView.DRAWINGS[enemy.type.id].strip_edges().split("\n")
+	var feet: Vector2 = Vector2(enemy.center().x, enemy.box().end.y)
+	for y: int in rows.size():
+		for x: int in rows[y].length():
+			if not EnemyView.COLORS.has(rows[y][x]):
+				continue
+			var offset: Vector2 = Vector2((x - rows[y].length() * 0.5) * enemy.facing, y - rows.size()) * DOT
+			var color: Color = EnemyView.COLORS[rows[y][x]].lightened(0.15)
+			_add(feet + offset,
+				_blow_of(enemy) * _random.randf_range(0.2, 0.9) + (offset + Vector2(0.0, enemy.type.body.body_height * 0.5)) * 5.0
+					+ _away(70.0) + Vector2.UP * 70.0,
+				color.lerp(SNOW, 0.7) if frozen else color, _random.randf_range(0.5, 1.4), 520.0)
+
+
+func _blow_of(enemy: Enemy) -> Vector2:
+	return enemy.last_blow if enemy.last_blow != Vector2.ZERO else Vector2.UP * 120.0
 
 
 func splash(place: Vector2, strength: float) -> void:
@@ -100,10 +150,19 @@ func shake(strength: float) -> void:
 	_shake = minf(LONGEST_SHAKE, maxf(_shake, strength))
 
 
-## На сколько точек сдвинуть картинку в этом кадре.
-func shake_offset(delta: float) -> Vector2:
+## Приближает картинку к месту удара.
+func zoom_in(place: Vector2, strength: float) -> void:
+	if strength >= _zoom:
+		_zoom = strength
+		_zoom_place = place
+
+
+## Как сдвинуть и приблизить картинку в этом кадре.
+func view_transform(delta: float) -> Transform2D:
 	_shake = move_toward(_shake, 0.0, delta * 26.0)
-	return Vector2(_random.randf_range(-1.0, 1.0), _random.randf_range(-1.0, 1.0)) * _shake
+	_zoom = lerpf(_zoom, 0.0, 1.0 - exp(-ZOOM_RECOVERY * delta))
+	var offset: Vector2 = Vector2(_random.randf_range(-1.0, 1.0), _random.randf_range(-1.0, 1.0)) * _shake
+	return Transform2D(0.0, Vector2.ONE * (1.0 + _zoom), 0.0, offset - _zoom_place * _zoom)
 
 
 func _process(delta: float) -> void:
@@ -114,7 +173,11 @@ func _process(delta: float) -> void:
 			_forget(n)
 			continue
 		_speeds[n] = _speeds[n] * (1.0 - 1.5 * delta) + Vector2(0.0, _weights[n] * delta)
-		_places[n] += _speeds[n] * delta
+		var next: Vector2 = _places[n] + _speeds[n] * delta
+		if _weights[n] >= BOUNCING_WEIGHT and _is_stone(next):
+			_speeds[n] = Vector2(_speeds[n].x * 0.6, _speeds[n].y * -0.4)
+			next = _places[n]
+		_places[n] = next
 	for n: int in _dust.size():
 		_dust[n] += Vector2(sin(_time * 0.4 + n) * 7.0, 5.0 + n % 4) * delta
 		if _dust[n].y > 720.0:
@@ -131,7 +194,11 @@ func _draw() -> void:
 			_draw_dot(_dust[n], 1.0, Color(DUST, 0.14 + 0.12 * sin(_time * 1.3 + n * 2.0)))
 	for n: int in _places.size():
 		var share: float = _left[n] / _lives[n]
-		_draw_dot(_places[n], 2.0 if share > 0.5 else 1.0, Color(_colors[n], minf(1.0, share * 2.0)))
+		var color: Color = Color(_colors[n], minf(1.0, share * 2.0))
+		if _speeds[n].length_squared() > STREAK_SPEED * STREAK_SPEED:
+			_draw_dot(_places[n] - _speeds[n] * STREAK_TIME, 1.0, Color(color, color.a * 0.5))
+			_draw_dot(_places[n] - _speeds[n] * STREAK_TIME * 0.5, 1.0, Color(color, color.a * 0.8))
+		_draw_dot(_places[n], 2.0 if share > 0.5 else 1.0, color)
 
 
 func _draw_dot(place: Vector2, size: float, color: Color) -> void:
@@ -197,6 +264,11 @@ func _forget(n: int) -> void:
 	_left.resize(last)
 	_lives.resize(last)
 	_weights.resize(last)
+
+
+func _is_stone(place: Vector2) -> bool:
+	var cell: Vector2i = Vector2i(place / CellWorld.CELL)
+	return _session.world.is_solid(cell.x, cell.y)
 
 
 func _away(speed: float) -> Vector2:

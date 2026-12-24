@@ -17,13 +17,15 @@ const BOOK: RuneBook = preload("res://game/spells/rune_book.tres")
 const RUNNER: EnemyType = preload("res://game/enemies/runner.tres")
 const SHOOTER: EnemyType = preload("res://game/enemies/shooter.tres")
 const FLOOR_Y: int = 40
+## Дольше паузы между любыми двумя выстрелами, в шагах.
+const PAUSE: int = 25
 
 var _heat: int
 var _motion: int
 
 
 func test_runner_reaches_and_hurts() -> void:
-	var session: Session = _session([&"self", &"heat", &"wave"], RUNNER, 60)
+	var session: Session = _session([&"earth", &"heat", &"wave"], RUNNER, 60)
 	var seconds: float = _wait_until(session, 10.0,
 		func() -> bool: return session.mage.health < session.mage.max_health())
 	check(seconds < 5.0, "добежал и ударил за %.1f с" % seconds)
@@ -35,7 +37,7 @@ func test_runner_reaches_and_hurts() -> void:
 
 
 func test_shooter_pays_for_shots() -> void:
-	var session: Session = _session([&"self", &"heat", &"wave"], SHOOTER, 65)
+	var session: Session = _session([&"earth", &"heat", &"wave"], SHOOTER, 65)
 	var enemy: Enemy = session.enemies[0]
 	var warmth: int = enemy.vitals.warmth
 	_wait_until(session, 6.0, func() -> bool: return not session.shots.is_empty())
@@ -47,7 +49,7 @@ func test_shooter_pays_for_shots() -> void:
 
 
 func test_stone_hides_from_shooter() -> void:
-	var session: Session = _session([&"self", &"heat", &"wave"], SHOOTER, 65)
+	var session: Session = _session([&"earth", &"heat", &"wave"], SHOOTER, 65)
 	_fill(session.world, Rect2i(40, 1, 2, FLOOR_Y - 1), &"stone")
 	_wait(session, 400)
 	check(session.projectiles.is_empty() and session.mage.health == session.mage.max_health(),
@@ -58,16 +60,17 @@ func test_stealing_heat_freezes_enemy() -> void:
 	var session: Session = _session([&"enemy", &"heat", &"projectile"], RUNNER, 34)
 	var enemy: Enemy = session.enemies[0]
 	session.step(0.0, false, false, true, false, Vector2.UP)
-	check_equal(session.plan.from_mage, 0, "платит враг")
+	check_equal(session.plan.from_earth, 0, "платит враг")
 	check_equal(session.plan.enemies.size(), 1, "источник виден")
 	_cast(session, Vector2.UP)
 	check(enemy.vitals.share() < 0.2, "враг почти замёрз: %.2f" % enemy.vitals.share())
 	check(not enemy.vitals.dead, "но жив")
-	check_equal(session.mage.warmth, session.mage.max_warmth, "маг цел")
+	_wait(session, PAUSE)
 	_cast(session, Vector2.UP)
 	check_equal(enemy.vitals.killed_by, &"cold", "второй раз замёрз насмерть")
 	check(session.enemies.is_empty() and session.fallen == [enemy], "исчез")
-	check(session.mage.warmth < session.mage.max_warmth, "остаток заплатил маг")
+	check(session.cast_plan.from_earth > 0, "остаток дала земля")
+	check_equal(session.mage.warmth, session.mage.max_warmth, "маг не тронут")
 	_check_law(session, "кража тепла")
 
 
@@ -76,6 +79,7 @@ func test_stealing_motion_stuns_enemy() -> void:
 	var enemy: Enemy = session.enemies[0]
 	_cast(session, Vector2.UP)
 	check(enemy.is_weak(), "ослаб, бросаться не может")
+	_wait(session, PAUSE)
 	_cast(session, Vector2.UP)
 	check(enemy.vitals.stunned and not enemy.vitals.dead, "оцепенел")
 	var seconds: float = _wait_until(session, 20.0, func() -> bool: return not enemy.vitals.stunned)
@@ -85,31 +89,37 @@ func test_stealing_motion_stuns_enemy() -> void:
 
 func test_heat_kills_in_two_hits() -> void:
 	for form: StringName in [&"projectile", &"wave"]:
-		var session: Session = _session([&"self", &"heat", form], RUNNER, 31)
+		var session: Session = _session([&"earth", &"heat", form], RUNNER, 31)
 		var enemy: Enemy = session.enemies[0]
 		_cast(session, Vector2.RIGHT)
+		enemy.state = Enemy.State.PREPARING
 		_wait_until(session, 0.5, func() -> bool: return enemy.vitals.just_hurt)
-		check_equal(enemy.vitals.health, 2, "ранен: %s" % form)
+		check_equal(enemy.vitals.health, 1, "ранен: %s" % form)
+		var place: float = enemy.center().x
+		_wait(session, 12)
+		check(enemy.center().x > place + 15.0, "отлетел от удара: %s" % form)
+		check(enemy.state == Enemy.State.WALKING, "замах сбит: %s" % form)
+		check_equal(enemy.vitals.health, 1, "сам полёт не ранит: %s" % form)
 		check_equal(session.mage.health, session.mage.max_health(), "маг не обжёгся: %s" % form)
 		_check_law(session, "огонь по врагу")
 
 
 ## Толчок сам не ранит, а удар о камень ранит.
 func test_motion_slams_enemy_into_wall() -> void:
-	var session: Session = _session([&"self", &"motion", &"wave"], RUNNER, 31)
+	var session: Session = _session([&"earth", &"motion", &"wave"], RUNNER, 31)
 	_fill(session.world, Rect2i(44, 1, 3, FLOOR_Y - 1), &"stone")
 	var enemy: Enemy = session.enemies[0]
 	var before: float = enemy.center().x
 	_cast(session, Vector2.RIGHT)
-	check_equal(enemy.vitals.health, 4, "сразу не ранит")
+	check_equal(enemy.vitals.health, enemy.vitals.max_health(), "сразу не ранит")
 	_wait(session, 25)
 	check(enemy.center().x > before + 40.0, "отлетел")
-	check(enemy.vitals.health < 4, "ударился о стену")
+	check(enemy.vitals.health < enemy.vitals.max_health(), "ударился о стену")
 	_check_law_motion(session, "толчок")
 
 
 func test_enemy_freezes_into_ice() -> void:
-	var session: Session = _session([&"self", &"heat", &"wave"], RUNNER, 60)
+	var session: Session = _session([&"earth", &"heat", &"wave"], RUNNER, 60)
 	var enemy: Enemy = session.enemies[0]
 	_fill(session.world, Rect2i(56, FLOOR_Y - 5, 10, 5), &"ice")
 	_wait(session, 10)
@@ -121,27 +131,27 @@ func test_enemy_freezes_into_ice() -> void:
 
 
 func test_fire_burns_everyone() -> void:
-	var session: Session = _session([&"self", &"heat", &"wave"], SHOOTER, 60)
+	var session: Session = _session([&"earth", &"heat", &"wave"], SHOOTER, 60)
 	_fill(session.world, Rect2i(22, FLOOR_Y, 8, 1), &"fire")
 	_fill(session.world, Rect2i(57, FLOOR_Y, 8, 1), &"fire")
 	_wait(session, 5)
 	check_equal(session.mage.health, session.mage.max_health() - 1, "маг обжёгся")
-	check(session.enemies[0].vitals.health < 3, "враг обжёгся")
+	check(session.enemies[0].vitals.health < session.enemies[0].vitals.max_health(), "враг обжёгся")
 
 
 ## Снаряд врага не разбирает, где свои.
 func test_enemies_hit_each_other() -> void:
-	var session: Session = _session([&"self", &"heat", &"wave"], SHOOTER, 65)
+	var session: Session = _session([&"earth", &"heat", &"wave"], SHOOTER, 65)
 	var runner: Enemy = _add(session, RUNNER, 45)
 	runner.vitals.pay_motion(runner.vitals.vigor)
 	_wait_until(session, 6.0, func() -> bool: return runner.vitals.just_hurt)
-	check(runner.vitals.health < 4, "попал в своего")
+	check(runner.vitals.health < runner.vitals.max_health(), "попал в своего")
 
 
 func test_waves_come_and_end() -> void:
 	var world: CellWorld = _world()
 	var waves: Array[Array] = [[RUNNER], [RUNNER, SHOOTER]]
-	var session: Session = Session.new(world, SETTINGS, _spell([&"self", &"heat", &"wave"]),
+	var session: Session = Session.new(world, SETTINGS, _spell([&"earth", &"heat", &"wave"]),
 		Vector2(24, FLOOR_Y) * CellWorld.CELL, waves,
 		PackedVector2Array([Vector2(30, FLOOR_Y) * 8.0, Vector2(70, FLOOR_Y) * 8.0]))
 	_remember(session)
@@ -158,8 +168,9 @@ func test_waves_come_and_end() -> void:
 			enemy.vitals.hurt(100, &"slam")
 		_wait(session, 1)
 		check_equal(session.enemies.size(), 0, "все пали")
+		check(session.wave_cleared, "об этом сообщили")
 	check(session.won, "победа")
-	check_equal(session.mage.health, 5, "после каждой волны лечит")
+	check_equal(session.mage.health, 3 + 2 * Session.HEAL_AFTER_WAVE, "после каждой волны лечит")
 	_check_law(session, "волны")
 
 
@@ -179,7 +190,7 @@ func test_enemies_find_mage_in_real_room() -> void:
 
 func _hunt(input: Array, room: RoomData) -> Array:
 	var session: Session = Session.new(room.build_world(MATERIALS), SETTINGS,
-		_spell([&"self", &"heat", &"wave"]), Vector2(110, 78) * CellWorld.CELL)
+		_spell([&"earth", &"heat", &"wave"]), Vector2(110, 78) * CellWorld.CELL)
 	# Крышка ямы сгорела.
 	_fill(session.world, Rect2i(140, 78, 12, 1), &"empty")
 	var enemy: Enemy = Enemy.new(input[0])

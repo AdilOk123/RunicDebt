@@ -35,14 +35,14 @@ const COLORS: Dictionary[String, Color] = {
 }
 const BOOT: Color = Color(0.3, 0.19, 0.2)
 const SCARF: Color = Color(0.85, 0.22, 0.27)
-const EYE_WARM: Color = Color(1.0, 0.75, 0.3)
-const EYE_COLD: Color = Color(0.5, 0.88, 1.0)
-const COLD_TINT: Color = Color(0.5, 0.74, 1.0)
-const STUNNED_TINT: Color = Color(0.6, 0.6, 0.72)
+const EYE: Color = Color(1.0, 0.75, 0.3)
 const HURT_TINT: Color = Color(1.0, 0.4, 0.4, 0.45)
-const STUN_MARK: Color = Color(0.55, 1.0, 0.62)
 const JUMP_STRETCH: Vector2 = Vector2(0.78, 1.22)
 const LANDING_SQUASH: Vector2 = Vector2(1.35, 0.68)
+const CAST_SQUASH: Vector2 = Vector2(1.2, 0.84)
+## На сколько точек выстрел отбрасывает рисунок мага и как далеко вылетает огонёк.
+const RECOIL: float = 7.0
+const CAST_REACH: float = 40.0
 ## Удар о землю, при котором сжатие и пыль наибольшие.
 const HARD_LANDING_SPEED: float = 700.0
 const SHAPE_RECOVERY: float = 14.0
@@ -64,10 +64,8 @@ var _shape: Vector2 = Vector2.ONE
 var _step_offset: float = 0.0
 var _facing: float = 1.0
 var _lean: float = 0.0
-## Сколько тепла осталось: замерзая, герой синеет.
-var _warmth: float = 1.0
-## Оцепенел: глаза закрыты, над головой кружат точки.
-var _stunned: bool = false
+## Отдача после выстрела, быстро проходит.
+var _recoil: Vector2 = Vector2.ZERO
 var _on_floor: bool = true
 var _run: float = 0.0
 var _time: float = 0.0
@@ -95,6 +93,15 @@ func on_landed(speed: float) -> void:
 	_puff(int(lerpf(2.0, 14.0, strength)))
 
 
+## Выстрел: тело отшатнулось, рука выброшена вперёд.
+func on_cast(aim: Vector2) -> void:
+	_shape = CAST_SQUASH
+	_recoil = -aim * RECOIL
+	_hand = Vector2(0.0, -22.0) + aim * CAST_REACH
+	if absf(aim.x) > 0.1:
+		_facing = signf(aim.x)
+
+
 ## Герой зашёл на ступеньку: тело уже там, а рисунок плавно догоняет.
 func on_stepped(shift: float) -> void:
 	_step_offset -= shift
@@ -106,10 +113,8 @@ func on_respawned() -> void:
 	_scarf.clear()
 
 
-## run_share: скорость бега от -1 до 1, warmth: доля тепла мага.
-func animate(delta: float, run_share: float, warmth: float, stunned: bool, on_floor: bool) -> void:
-	_warmth = warmth
-	_stunned = stunned
+## run_share: скорость бега от -1 до 1.
+func animate(delta: float, run_share: float, on_floor: bool) -> void:
 	_on_floor = on_floor
 	_run = run_share
 	_time += delta
@@ -118,6 +123,7 @@ func animate(delta: float, run_share: float, warmth: float, stunned: bool, on_fl
 		if not _aiming:
 			_facing = signf(run_share)
 	_shape = _shape.lerp(Vector2.ONE, 1.0 - exp(-SHAPE_RECOVERY * delta))
+	_recoil = _recoil.lerp(Vector2.ZERO, 1.0 - exp(-SHAPE_RECOVERY * delta))
 	_step_offset = lerpf(_step_offset, 0.0, 1.0 - exp(-STEP_RECOVERY * delta))
 	_lean = lerpf(_lean, clampf(run_share, -1.5, 1.5) * RUN_LEAN, 1.0 - exp(-SHAPE_RECOVERY * delta))
 	_move_scarf(delta)
@@ -147,13 +153,12 @@ func hand_color() -> Color:
 
 func _draw() -> void:
 	_draw_scarf()
-	var color: Color = COLD_TINT.lerp(Color.WHITE, smoothstep(0.05, 0.6, _warmth))
-	if _stunned:
-		color = color.lerp(STUNNED_TINT, 0.8)
+	var color: Color = Color.WHITE
 	if blinking and fmod(_time, 0.16) < 0.08:
 		color = HURT_TINT
 	var stretch: Transform2D = Transform2D(
-		Vector2(_shape.x * _facing, 0.0), Vector2(-_lean, _shape.y), Vector2(0.0, _step_offset))
+		Vector2(_shape.x * _facing, 0.0), Vector2(-_lean, _shape.y),
+		Vector2(_recoil.x, _recoil.y * 0.5 + _step_offset))
 	draw_set_transform_matrix(stretch)
 	_draw_legs(color)
 	# На бегу тело покачивается, стоя маг дышит.
@@ -166,11 +171,6 @@ func _draw() -> void:
 	draw_texture_rect(_texture, Rect2(corner, size), false, color)
 	_draw_eyes(corner)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
-	if _stunned:
-		for n: int in 3:
-			var angle: float = _time * 4.0 + n * TAU / 3.0
-			var place: Vector2 = Vector2(cos(angle) * 18.0, -56.0 + sin(angle) * 5.0)
-			draw_rect(Rect2((place / DOT).round() * DOT, Vector2(4.0, 4.0)), STUN_MARK)
 
 
 func _draw_legs(color: Color) -> void:
@@ -186,12 +186,11 @@ func _draw_legs(color: Color) -> void:
 
 
 func _draw_eyes(corner: Vector2) -> void:
-	var color: Color = EYE_COLD.lerp(EYE_WARM, smoothstep(0.1, 0.5, _warmth))
 	# Моргает раз в несколько секунд.
-	var closed: bool = _stunned or _warmth <= 0.0 or fmod(_time, 3.7) < 0.12
+	var closed: bool = fmod(_time, 3.7) < 0.12
 	for x: float in [6.0, 9.0]:
 		draw_rect(Rect2(corner + Vector2(x, 6.0 if closed else 5.0) * DOT,
-			Vector2(1.0, 1.0 if closed else 2.0) * DOT), color.darkened(0.5) if closed else color)
+			Vector2(1.0, 1.0 if closed else 2.0) * DOT), EYE.darkened(0.5) if closed else EYE)
 
 
 func _move_scarf(delta: float) -> void:

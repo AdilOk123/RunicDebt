@@ -26,7 +26,9 @@ const FULL_MOTION: int = 300
 const STILL_BELOW: int = 60
 ## Какая доля разницы движения переходит к соседней воде за шаг: 1/16.
 const MOTION_SHARING: int = 16
-const GROUND_MOTION: int = 1000 * FULL_MOTION
+## Земля огромна: её запасов хватит на любую игру.
+const GROUND_MOTION: int = 1000000 * FULL_MOTION
+const GROUND_HEAT: int = 1000000000 * MaterialSet.DEGREE
 
 var width: int
 var height: int
@@ -37,6 +39,8 @@ var fuel: PackedInt32Array = []
 var motion_store: PackedInt32Array = []
 ## Движение, впитанное камнем.
 var ground_motion: int = GROUND_MOTION
+## Тепло глубоко под комнатой. Отсюда берёт магия, когда камень рядом уже весь в инее.
+var ground_heat: int = GROUND_HEAT
 var tick: int = 0
 ## Клетки, занятые героем: здесь ничего не твердеет, чтобы не замуровать его.
 var keep_open: Rect2i = Rect2i()
@@ -155,7 +159,7 @@ func count_of(id: StringName) -> int:
 
 
 func total_energy() -> int:
-	var total: int = 0
+	var total: int = ground_heat
 	for i: int in heat.size():
 		total += heat[i] + fuel[i] + materials.stored[material[i]]
 	return total

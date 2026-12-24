@@ -3,7 +3,7 @@ extends Resource
 ## откуда берём, что берём, как доставляем, что в нём особенного.
 
 enum Kind { SOURCE, ESSENCE, FORM, CHANGE }
-enum Origin { WATER, SELF, ENEMY }
+enum Origin { WATER, EARTH, ENEMY }
 enum Essence { HEAT, MOTION }
 enum Delivery { PROJECTILE, WAVE }
 
@@ -36,8 +36,14 @@ enum Delivery { PROJECTILE, WAVE }
 @export var half_angle: float = 0.0
 ## Сколько здоровья отнимает тепло. Движение само не ранит, ранит удар о стену.
 @export var heat_damage: int = 0
+## Как далеко от удара жар ещё ранит, в клетках. 0: не дальше самого удара.
+@export var hurt_cells: float = 0.0
+## С какой скоростью жар отбрасывает раненого врага, точек экрана в секунду.
+@export var heat_push: float = 0.0
 ## Скорость, которую получает маг или враг от толчка, точек экрана в секунду.
 @export var push_speed: float = 0.0
+## Сколько секунд после выстрела нельзя колдовать снова.
+@export var pause: float = 0.0
 
 @export_group("Изменение")
 @export var bounces: int = 0

@@ -18,13 +18,15 @@ const Rune: GDScript = preload("res://sim/spells/rune.gd")
 const PUSH_REACH_SCALE: float = 1.7
 const LONGEST_FLIGHT: float = 4000.0
 ## Передышка перед каждой волной врагов, в шагах.
-const BREAK_TICKS: int = 110
-const HEAL_AFTER_WAVE: int = 1
+const BREAK_TICKS: int = 130
+const HEAL_AFTER_WAVE: int = 2
 ## Враг появляется не ближе этого к магу, в точках экрана.
 const DOOR_DISTANCE: float = 230.0
 ## Тепло погибшего врага расходится по кругу такого радиуса, в клетках.
 const REMAINS_CELLS: float = 6.0
 const CROWD_PUSH: float = 30.0
+## На столько точек враг шире для снаряда мага: почти попал значит попал.
+const HIT_HELP: float = 6.0
 
 var world: CellWorld
 var body: PlayerBody
@@ -41,17 +43,23 @@ var projectiles: Array[Projectile] = []
 var plan: SpellPlan
 ## Что случилось за последний шаг, для картинки и звука.
 var cast_plan: SpellPlan
+var cast_aim: Vector2 = Vector2.RIGHT
 var bursts: Array[Projectile] = []
 var waves: Array[Wave] = []
 var shots: Array[Projectile] = []
 var fallen: Array[Enemy] = []
 var newcomers: Array[Enemy] = []
+## На этом шаге пал последний враг волны.
+var wave_cleared: bool = false
 
 var _settings: PlayerSettings
 ## Места, где появляются враги.
 var _doors: PackedVector2Array = []
 var _next_door: int = 0
 var _break_left: int = BREAK_TICKS
+## Сколько шагов ещё нельзя колдовать. Выстрел, заказанный раньше, подождёт.
+var _cast_pause: int = 0
+var _waiting_aim: Vector2 = Vector2.ZERO
 
 
 ## feet: левый нижний угол места появления.
@@ -83,25 +91,28 @@ func step(
 	shots.clear()
 	fallen.clear()
 	newcomers.clear()
+	wave_cleared = false
 	mage.recover()
 	world.keep_open = CellWorld.cells_under(
 		body.x, body.y, _settings.body_width, _settings.body_height)
 	world.step()
-	mage.warm_up(world, center())
-	mage.rest(world, body.on_floor)
-	body.run_scale = mage.run_scale()
-	if mage.dead or mage.stunned:
+	if mage.dead:
 		body.step(0.0, false, false)
 	else:
 		body.step(move, jump_pressed, jump_held)
 	_step_enemies()
 	_fly_projectiles()
 	_burn_everyone()
+	_cast_pause = maxi(0, _cast_pause - 1)
+	if cast:
+		_waiting_aim = aim
 	plan = null
-	if (aiming or cast) and not mage.dead and not mage.stunned and spell.find_mistake().is_empty():
-		plan = SpellPlan.make(world, mage, center(), spell, enemies)
-		if cast and aim != Vector2.ZERO:
-			_cast(aim)
+	if mage.dead or not spell.find_mistake().is_empty():
+		_waiting_aim = Vector2.ZERO
+	elif _waiting_aim != Vector2.ZERO and _cast_pause == 0:
+		_cast(_waiting_aim)
+	elif aiming:
+		plan = _make_plan()
 	_bury_enemies()
 	_bring_next_wave()
 
@@ -119,7 +130,7 @@ func box() -> Rect2:
 func choose(new_spell: Spell) -> void:
 	spell = new_spell
 	if plan != null:
-		plan = SpellPlan.make(world, mage, center(), spell, enemies)
+		plan = _make_plan()
 
 
 func center() -> Vector2:
@@ -177,10 +188,16 @@ func total_motion() -> int:
 	return total
 
 
+func _make_plan() -> SpellPlan:
+	return SpellPlan.make(world, center(), spell, enemies)
+
+
 func _cast(aim: Vector2) -> void:
-	cast_plan = plan
-	plan = null
-	cast_plan.execute(world, mage)
+	cast_plan = _make_plan()
+	cast_plan.execute(world)
+	cast_aim = aim.normalized()
+	_waiting_aim = Vector2.ZERO
+	_cast_pause = roundi(spell.form().pause * CellWorld.STEPS_PER_SECOND)
 	if spell.form().delivery == Rune.Delivery.PROJECTILE:
 		projectiles.append(_make_projectile(aim, cast_plan.needed))
 		return
@@ -270,15 +287,14 @@ func _targets_of(projectile: Projectile) -> Array[Rect2]:
 		targets.append(box())
 	for enemy: Enemy in enemies:
 		if enemy != projectile.owner and enemy.is_here():
-			targets.append(enemy.box())
+			targets.append(enemy.box().grow(HIT_HELP if projectile.owner == null else 0.0))
 	return targets
 
 
 ## Жар удара ранит всех, кто рядом, кроме стрелявшего. Движение разбрасывает.
 func _hit_with_projectile(projectile: Projectile) -> void:
-	var reach: float = projectile.blast_cells * CellWorld.CELL
 	if projectile.essence == Rune.Essence.HEAT and projectile.owner != null \
-			and _distance_to(box(), projectile.position) <= reach:
+			and _distance_to(box(), projectile.position) <= projectile.hurt_reach:
 		var shooter: Enemy = projectile.owner
 		mage.hurt(projectile.damage, shooter.type.id)
 	for enemy: Enemy in enemies:
@@ -286,8 +302,10 @@ func _hit_with_projectile(projectile: Projectile) -> void:
 			continue
 		if projectile.essence == Rune.Essence.MOTION:
 			enemy.throw(push_from_projectile(projectile, enemy.center()))
-		elif enemy != projectile.owner and _distance_to(enemy.box(), projectile.position) <= reach:
-			enemy.vitals.hurt(projectile.damage, &"fire")
+		elif enemy != projectile.owner \
+				and _distance_to(enemy.box(), projectile.position) <= projectile.hurt_reach \
+				and enemy.vitals.hurt(projectile.damage, &"fire"):
+			enemy.throw(projectile.direction * projectile.heat_push)
 
 
 func _hit_with_wave(wave: Wave) -> void:
@@ -295,7 +313,8 @@ func _hit_with_wave(wave: Wave) -> void:
 		if not enemy.is_here() or not _is_in_fan(enemy, wave):
 			continue
 		if wave.essence == Rune.Essence.HEAT:
-			enemy.vitals.hurt(spell.form().heat_damage, &"fire")
+			if enemy.vitals.hurt(spell.form().heat_damage, &"fire"):
+				enemy.throw(wave.direction * spell.form().heat_push)
 		else:
 			enemy.throw(wave.direction * spell.form().push_speed)
 
@@ -358,6 +377,7 @@ func _bring_next_wave() -> void:
 	if wave_count == 0 or won or mage.dead or not enemies.is_empty():
 		return
 	if not fallen.is_empty():
+		wave_cleared = true
 		mage.heal(HEAL_AFTER_WAVE)
 	if coming.is_empty():
 		won = true

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Здоровье и запасы живого существа, мага или врага: тепло и бодрость.
-## Ими платят за магию. Без тепла существо умирает, без бодрости цепенеет.
+## Враг тратит их сам и теряет, когда маг берёт у него. Без тепла он умирает, без бодрости
+## цепенеет. Запасы мага неприкосновенны: его магия берёт только у мира.
 ## Греется, забирая тепло у клеток вокруг, поэтому и здесь ничего не берётся из воздуха.
 
 const CellWorld: GDScript = preload("res://sim/cell_world.gd")
@@ -17,7 +18,7 @@ var killed_by: StringName = &""
 ## Последний шаг принёс рану.
 var just_hurt: bool = false
 var dead: bool = false
-## Бодрость: запас движения. Может уйти в минус, тогда маг цепенеет.
+## Бодрость: запас движения. Кончилась, и враг цепенеет.
 var vigor: int
 var max_vigor: int
 var stunned: bool = false
@@ -98,7 +99,7 @@ func pay_heat(amount: int) -> void:
 		_die(&"cold")
 
 
-## Замёрзший или уставший маг бежит медленнее.
+## Замёрзший или уставший бежит медленнее.
 func run_scale() -> float:
 	return lerpf(_settings.frozen_run_scale, 1.0,
 		clampf(minf(share(), vigor_share()) / _settings.frozen_below, 0.0, 1.0))

@@ -288,6 +288,10 @@ void fragment() {
 			vec4 plant = degrees < 80.0 ? greenery(px, sub, cell, below) : vec4(0.0);
 			color = mix(color, plant.rgb, plant.a);
 		}
+		// Раскалённый воздух светится и дрожит: видно, где обожжёт.
+		float haze = noise(vec2(px.x * 0.22, px.y * 0.16 + TIME * 5.0));
+		own_light += mix(vec3(0.75, 0.16, 0.05), vec3(1.0, 0.62, 0.2), haze)
+			* floor(smoothstep(110.0, 420.0, degrees) * (0.35 + haze) * 4.0) / 4.0 * 0.42;
 	}
 
 	if (kind == 0 || kind == steam_kind) {

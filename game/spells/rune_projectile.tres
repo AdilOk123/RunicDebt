@@ -16,3 +16,6 @@ heat_cells = 2.1
 motion_cells = 6.0
 push_speed = 760.0
 heat_damage = 2
+hurt_cells = 4.0
+heat_push = 230.0
+pause = 0.25

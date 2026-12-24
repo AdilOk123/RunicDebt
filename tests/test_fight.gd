@@ -41,6 +41,27 @@ func test_enemies_are_heard() -> void:
 	await _finish()
 
 
+## Гибель врага на миг замедляет время и показывает вспышку, потом всё возвращается само.
+func test_kill_is_felt_and_passes() -> void:
+	await _start()
+	_main._session._break_left = 1
+	await _steps(3)
+	var enemy: Enemy = _main._session.enemies[0]
+	enemy.state = Enemy.State.WALKING
+	enemy.vitals.hurt(100, &"fire")
+	await _steps(1)
+	await tree.process_frame
+	await tree.process_frame
+	check(Engine.time_scale < 0.5, "время замерло: %.2f" % Engine.time_scale)
+	check(_main._flashes._flashes.size() >= 2, "вспышка и звезда")
+	check(_main._effects._places.size() > 100, "враг рассыпался")
+	await tree.create_timer(1.6, true, false, true).timeout
+	check_equal(Engine.time_scale, 1.0, "время вернулось")
+	check(_main._flashes._flashes.is_empty(), "вспышки погасли")
+	check(_main.transform.x.is_equal_approx(Vector2.RIGHT) or _main.scale.x < 1.002, "картинка вернулась")
+	await _finish()
+
+
 ## Прыгал в момент смерти: экран с причиной не должен мелькнуть и пропасть.
 func test_death_is_shown_before_restart() -> void:
 	await _start()

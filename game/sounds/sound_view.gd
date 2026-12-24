@@ -13,7 +13,7 @@ const Wave: GDScript = preload("res://sim/spells/wave.gd")
 const FOLDER: String = "res://game/sounds/%s.wav"
 const SHOTS: Array[StringName] = [
 	&"step", &"jump", &"land", &"splash", &"heat_cast", &"heat_hit", &"motion_cast",
-	&"motion_hit", &"bounce", &"freeze", &"still", &"stun", &"death",
+	&"motion_hit", &"bounce", &"freeze", &"still", &"stun", &"death", &"wave_clear",
 	&"hurt", &"enemy_hurt", &"enemy_fall", &"growl", &"lunge", &"charge", &"enemy_shot",
 	&"appear", &"win", &"pick", &"switch", &"open", &"close"]
 const LOOPS: Array[StringName] = [
@@ -26,6 +26,7 @@ const PITCH_SPREAD: float = 0.07
 ## Один и тот же звук не чаще, иначе он гремит.
 const SHORTEST_GAP_MSEC: int = 45
 const STEP_LENGTH: float = 74.0
+const EARTH_LOUDNESS: float = 0.55
 const SOFT_LANDING: float = 220.0
 const HARD_LANDING: float = 700.0
 ## Сколько клеток звучат в полную силу.
@@ -52,10 +53,10 @@ var _last_played: Dictionary[StringName, int] = {}
 var _muffle: AudioEffectLowPassFilter
 var _session: Session
 var _walked: float = 0.0
-var _was_stunned: bool = false
 var _was_dead: bool = false
 var _turns: Dictionary[Projectile, int] = {}
 var _states: Dictionary[Enemy, Enemy.State] = {}
+var _stunned: Dictionary[Enemy, bool] = {}
 var _was_won: bool = false
 
 
@@ -92,8 +93,8 @@ func _exit_tree() -> void:
 func setup(session: Session) -> void:
 	_session = session
 	_walked = 0.0
-	_was_stunned = false
 	_was_dead = false
+	_stunned.clear()
 	_turns.clear()
 	_states.clear()
 	_was_won = false
@@ -182,11 +183,8 @@ func _hear_mage() -> void:
 			play(&"step", feet)
 	if _session.mage.just_hurt:
 		play(&"hurt", feet)
-	if _session.mage.stunned and not _was_stunned:
-		play(&"stun", feet)
 	if _session.mage.dead and not _was_dead:
 		play(&"death", feet)
-	_was_stunned = _session.mage.stunned
 	_was_dead = _session.mage.dead
 
 
@@ -194,11 +192,9 @@ func _hear_magic() -> void:
 	if _session.cast_plan != null:
 		var heat: bool = _session.cast_plan.essence == Rune.Essence.HEAT
 		play(&"heat_cast" if heat else &"motion_cast", _session.center())
-		if _session.cast_plan.from_world > 0:
-			# Источник слышно отдельно и с его стороны: там забрали.
-			var share: float = float(_session.cast_plan.from_world) / _session.cast_plan.needed
-			play(&"freeze" if heat else &"still", _source_of(_session.cast_plan),
-				lerpf(0.4, 1.0, share))
+		# Источник слышно отдельно и с его стороны: там забрали. Земля звучит глуше.
+		play(&"freeze" if heat else &"still", _source_of(_session.cast_plan),
+			1.0 if _session.cast_plan.from_source > 0 else EARTH_LOUDNESS)
 	for projectile: Projectile in _session.bursts:
 		play(&"heat_hit" if projectile.essence == Rune.Essence.HEAT else &"motion_hit",
 			projectile.position)
@@ -216,6 +212,9 @@ func _hear_enemies() -> void:
 	for enemy: Enemy in _session.enemies:
 		if enemy.vitals.just_hurt:
 			play(&"enemy_hurt", enemy.center())
+		if enemy.vitals.stunned and not _stunned.get(enemy, false):
+			play(&"stun", enemy.center())
+		_stunned[enemy] = enemy.vitals.stunned
 		if _states.get(enemy, -1) != enemy.state:
 			_states[enemy] = enemy.state
 			var lunges: bool = enemy.type.attack == EnemyType.Attack.LUNGE
@@ -230,10 +229,13 @@ func _hear_enemies() -> void:
 		play(&"enemy_shot", shot.position)
 	for enemy: Enemy in _session.fallen:
 		_states.erase(enemy)
+		_stunned.erase(enemy)
 		play(&"freeze" if enemy.vitals.killed_by in [&"cold", &"ice"] else &"enemy_fall",
 			enemy.center(), 1.5 if enemy.vitals.killed_by == &"cold" else 1.0)
 	if _session.won and not _was_won:
 		play_interface(&"win")
+	elif _session.wave_cleared and not _session.won:
+		play_interface(&"wave_clear")
 	_was_won = _session.won
 
 
@@ -249,7 +251,12 @@ func _fullness(id: StringName, loud: float) -> float:
 
 
 func _source_of(plan: SpellPlan) -> Vector2:
-	return _place_of(plan.cells[0]) if plan.enemies.is_empty() else plan.enemies[0].center()
+	if not plan.enemies.is_empty():
+		return plan.enemies[0].center()
+	for cells: PackedInt32Array in [plan.cells, plan.earth_cells]:
+		if not cells.is_empty():
+			return _place_of(cells[0])
+	return _session.center()
 
 
 func _place_of(i: int) -> Vector2:

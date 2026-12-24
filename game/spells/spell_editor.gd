@@ -14,15 +14,14 @@ const RuneBook: GDScript = preload("res://sim/spells/rune_book.gd")
 const Spell: GDScript = preload("res://sim/spells/spell.gd")
 const Parts: GDScript = preload("res://game/ui/parts.gd")
 const RuneIcons: GDScript = preload("res://game/ui/rune_icons.gd")
-const PlayerSettings: GDScript = preload("res://sim/player_settings.gd")
 const QUESTIONS: Dictionary[Rune.Kind, String] = {
 	Rune.Kind.SOURCE: "Откуда берём?", Rune.Kind.ESSENCE: "Что берём?",
 	Rune.Kind.FORM: "Как бьём?", Rune.Kind.CHANGE: "Что особенного?",
 }
 const PAYERS: Dictionary[Rune.Origin, String] = {
-	Rune.Origin.SELF: "Платишь ты:",
-	Rune.Origin.WATER: "Платит вода рядом. Если её не хватит, доплатишь ты: до",
-	Rune.Origin.ENEMY: "Платит ближний враг. Если рядом никого, доплатишь ты: до",
+	Rune.Origin.EARTH: "Платит земля. Её хватит на всё.",
+	Rune.Origin.WATER: "Платит вода рядом. Чего не хватит, даст земля.",
+	Rune.Origin.ENEMY: "Платит ближний враг. Чего не хватит, даст земля.",
 }
 const NO_CHANGE_TITLE: String = "Ничего"
 const NO_CHANGE_DESCRIPTION: String = "Обычное заклинание."
@@ -36,7 +35,6 @@ const CARD_ICON: float = 44.0
 const BIG_ICON: float = 55.0
 
 var _spells: Array[Spell] = []
-var _settings: PlayerSettings
 var _slot: int = 0
 var _slot_buttons: Array[Button] = []
 ## Руна каждой кнопки. У кнопки «Ничего» руны нет.
@@ -48,9 +46,8 @@ var _sentence: Label
 var _price: Label
 
 
-func setup(spells: Array[Spell], book: RuneBook, settings: PlayerSettings) -> void:
+func setup(spells: Array[Spell], book: RuneBook) -> void:
 	_spells = spells
-	_settings = settings
 	_build(book)
 	hide()
 
@@ -141,7 +138,7 @@ func _refresh() -> void:
 			spell.change() == null if rune == null else rune in spell.runes)
 	_fill_icons(_phrase, spell, BIG_ICON)
 	_sentence.text = spell.sentence()
-	_price.text = _describe_price(spell)
+	_price.text = PAYERS[spell.source().origin]
 
 
 ## Руны заклинания по порядку, между ними стрелки.
@@ -155,15 +152,6 @@ func _fill_icons(row: HBoxContainer, spell: Spell, size: float) -> void:
 			arrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			row.add_child(arrow)
 		row.add_child(_make_icon(rune, size))
-
-
-func _describe_price(spell: Spell) -> String:
-	var heat: bool = spell.essence() == Rune.Essence.HEAT
-	var share: float = spell.form().cost(spell.essence()) \
-		/ (_settings.max_warmth if heat else _settings.max_vigor)
-	return "%s %d%% %s." % [
-		PAYERS[spell.source().origin],
-		ceili(share * 100.0), "своего тепла" if heat else "своей бодрости"]
 
 
 # --- Постройка экрана ---

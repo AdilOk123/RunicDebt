@@ -228,7 +228,7 @@ func _show_mage(delta: float) -> void:
 		_landscape.set_lamp(Vector2.ZERO, 0.0)
 		return
 	_mage.position = _landscape.to_screen(Vector2(x, Landscape.bank(x) + 1.0))
-	_mage.animate(delta, clampf(speed / RUN_SPEED, -1.0, 1.0), 1.0, false, true)
+	_mage.animate(delta, clampf(speed / RUN_SPEED, -1.0, 1.0), true)
 	_mage.hold_spell(delta, Vector2(0.35, -1.25), lamp > RAISED_LAMP, EMBER)
 	var flicker: float = lamp * (0.94 + 0.06 * sin(Time.get_ticks_msec() * 0.009))
 	_landscape.set_lamp(_mage.hand_place(), flicker)

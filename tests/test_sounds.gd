@@ -23,9 +23,10 @@ func test_magic_is_heard() -> void:
 	check(_heard(&"heat_cast"), "выстрел теплом")
 	await _press("spell_2")
 	_main._cast_requested = true
-	await _steps(3)
+	# Второй выстрел ждёт своей очереди.
+	await _steps(25)
 	check(_heard(&"motion_cast") and _heard(&"motion_hit"), "волна движения")
-	_main._session.mage.pay_heat(_main._session.mage.warmth)
+	_main._session.mage.hurt(100, &"fire")
 	await _steps(3)
 	check(_heard(&"death"), "смерть")
 	await _finish()

@@ -1,4 +1,4 @@
-[gd_scene load_steps=24 format=3]
+[gd_scene load_steps=25 format=3]
 
 [ext_resource type="Script" path="res://game/main.gd" id="1"]
 [ext_resource type="Resource" path="res://game/rooms/first_room.tres" id="2"]
@@ -23,6 +23,7 @@
 [ext_resource type="Resource" path="res://game/enemies/runner.tres" id="22"]
 [ext_resource type="Resource" path="res://game/enemies/shooter.tres" id="23"]
 [ext_resource type="Script" path="res://game/ui/pause_menu.gd" id="24"]
+[ext_resource type="Script" path="res://game/spells/flash_view.gd" id="25"]
 
 [sub_resource type="ShaderMaterial" id="cells"]
 shader = ExtResource("7")
@@ -64,6 +65,9 @@ initial_velocity_max = 80.0
 scale_amount_min = 2.0
 scale_amount_max = 5.0
 color = Color(0.62, 0.65, 0.72, 0.8)
+
+[node name="Flashes" type="Node2D" parent="."]
+script = ExtResource("25")
 
 [node name="Effects" type="Node2D" parent="."]
 script = ExtResource("17")

@@ -32,8 +32,8 @@ func test_pond_pays_and_freezes() -> void:
 	var energy: int = session.total_energy()
 	_aim(session)
 	var plan: SpellPlan = session.plan
-	check_equal(plan.from_mage, 0, "маг не платит")
-	check_equal(plan.from_world, plan.needed, "пруд платит всё")
+	check_equal(plan.from_earth, 0, "земля не нужна")
+	check_equal(plan.from_source, plan.needed, "пруд платит всё")
 	_cast(session, Vector2.UP)
 	check_equal(session.projectiles.size(), 1, "снаряд летит")
 	check_equal(session.projectiles[0].energy, plan.needed, "снаряд несёт всё забранное")
@@ -55,45 +55,60 @@ func test_plan_takes_nearest_water_first() -> void:
 			check(_distance(session.world, i, middle) >= farthest_taken, "пропущена ближняя вода")
 
 
-func test_mage_pays_the_rest() -> void:
+func test_earth_pays_the_rest() -> void:
 	var session: Session = _session(40)
+	var energy: int = session.total_energy()
 	_aim(session)
 	var plan: SpellPlan = session.plan
-	check(plan.from_world > 0 and plan.from_mage > 0, "платят оба")
-	check(not plan.kills_mage, "предупреждения о смерти нет")
-	var before: int = session.mage.warmth
+	check(plan.from_source > 0 and plan.from_earth > 0, "платят и вода, и земля")
+	check_equal(plan.from_source + plan.from_earth, plan.needed, "вместе дают ровно цену")
+	var coldest: float = 20.0
 	_cast(session, Vector2.UP)
-	check_equal(before - session.mage.warmth, plan.from_mage, "маг заплатил ровно по плану")
-	check(not session.mage.dead, "маг жив")
+	for i: int in plan.earth_cells:
+		coldest = minf(coldest, float(session.world.heat[i]) / MaterialSet.DEGREE)
+	check(coldest < -20.0, "камень рядом остыл до %d°" % int(coldest))
+	check_equal(session.total_energy(), energy, "закон долга")
 
 
-func test_debt_can_kill_but_warns() -> void:
+## Сколько ни колдуй, маг не замёрзнет, не устанет, и энергия не кончится.
+func test_magic_never_runs_out_and_never_hurts_mage() -> void:
+	for essence: int in 2:
+		var spell: Spell = SPELL.copy()
+		if essence == 1:
+			spell.runes[1] = load("res://game/spells/rune_motion.tres")
+		var session: Session = _session(0, spell)
+		var energy: int = session.total_energy()
+		var motion: int = session.total_motion()
+		var casts: int = 0
+		for tick: int in 60 * 20:
+			session.step(0.0, false, false, false, true, Vector2(0.3, -1.0))
+			casts += 1 if session.cast_plan != null else 0
+		check(casts > 60, "выстрелов за 20 секунд: %d" % casts)
+		check_equal(session.mage.health, session.mage.max_health(), "здоровье цело")
+		check_equal(session.mage.warmth, session.mage.max_warmth, "тепло мага не тронуто")
+		check_equal(session.mage.vigor, session.mage.max_vigor, "бодрость не тронута")
+		check_equal(session.total_energy(), energy, "закон долга, тепло")
+		check_equal(session.total_motion(), motion, "закон долга, движение")
+
+
+## Клавишей можно стучать как угодно: выстрелы идут по одному, а ранний не пропадает.
+func test_early_cast_waits_for_its_turn() -> void:
 	var session: Session = _session(0)
-	_aim(session)
-	check(not session.plan.kills_mage, "первый выстрел из себя не убивает")
 	_cast(session, Vector2.UP)
-	check(session.mage.run_scale() < 1.0, "замёрзший маг медленнее")
-	_aim(session)
-	check(session.plan.kills_mage, "о смертельном выстреле предупредили")
-	_cast(session, Vector2.UP)
-	check(session.mage.dead, "маг замёрз насмерть")
+	check(session.cast_plan != null, "первый сразу")
+	_cast(session, Vector2.RIGHT)
+	check(session.cast_plan == null, "второй ждёт")
+	var waited: int = 0
+	while session.cast_plan == null and waited < 60:
+		_wait(session, 1)
+		waited += 1
+	check(waited > 5 and waited < 20, "дождался через %d шагов" % waited)
+	check_equal(session.cast_aim, Vector2.RIGHT, "и полетел, куда просили")
+	_wait(session, 30)
+	check(session.cast_plan == null, "лишнего выстрела нет")
+	session.mage.hurt(100, &"fire")
 	_cast(session, Vector2.UP)
 	check(session.cast_plan == null, "мёртвый не колдует")
-
-
-func test_mage_warms_up_faster_near_heat() -> void:
-	var gained: Array[int] = []
-	for degrees: float in [-20.0, 20.0, 60.0]:
-		var session: Session = _session(0)
-		session.world.heat.fill(MaterialSet.to_units(degrees))
-		session.mage.warmth = session.mage.max_warmth / 4
-		var energy: int = session.total_energy()
-		var before: int = session.mage.warmth
-		_wait(session, 60)
-		gained.append(session.mage.warmth - before)
-		check_equal(session.total_energy(), energy, "закон долга при %d°" % int(degrees))
-	check_equal(gained[0], 0, "на морозе не греется")
-	check(gained[2] > gained[1] and gained[1] > 0, "в тепле греется быстрее: %s" % [gained])
 
 
 func test_fireball_lights_wood_where_predicted() -> void:
@@ -151,12 +166,12 @@ func _random_play(run_seed: int, room: RoomData) -> Dictionary:
 
 
 ## Маг на полу, рядом пруд из стольких клеток воды.
-func _session(water_cells: int) -> Session:
+func _session(water_cells: int, spell: Spell = SPELL) -> Session:
 	var world: CellWorld = CellWorld.new(80, 60, MATERIALS)
 	_fill(world, Rect2i(1, FLOOR_Y, 78, 19), &"stone")
 	_fill(world, Rect2i(28, FLOOR_Y, 20, water_cells / 20), &"water")
 	var session: Session = Session.new(
-		world, SETTINGS, SPELL, Vector2(24, FLOOR_Y) * CellWorld.CELL)
+		world, SETTINGS, spell, Vector2(24, FLOOR_Y) * CellWorld.CELL)
 	_wait(session, 2)
 	return session
 
