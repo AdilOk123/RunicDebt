@@ -13,6 +13,9 @@ var speed: float
 var energy: int
 var blast_cells: float
 var push_speed: float
+var damage: int
+## Кто выстрелил: null означает мага, иначе враг.
+var owner: RefCounted
 var bounces_left: int
 var landed: bool = false
 ## Где отскочил, для прицела и искр.
@@ -32,11 +35,13 @@ func _init(
 	energy = carried
 	blast_cells = form.reach(what)
 	push_speed = form.push_speed
+	damage = form.heat_damage
 	bounces_left = bounces
 
 
 ## Летит на расстояние distance. При ударе останавливается, landed становится true.
-func fly(world: CellWorld, distance: float) -> void:
+## targets: тела, в которые можно попасть.
+func fly(world: CellWorld, distance: float, targets: Array[Rect2]) -> void:
 	while distance > 0.0 and not landed:
 		var part: float = minf(distance, PROBE)
 		distance -= part
@@ -50,6 +55,10 @@ func fly(world: CellWorld, distance: float) -> void:
 			landed = true
 			return
 		position = next
+		for target: Rect2 in targets:
+			if target.has_point(position):
+				landed = true
+				return
 		var cell: Vector2i = Vector2i((position / CellWorld.CELL).floor())
 		if world.is_liquid(cell.x, cell.y):
 			landed = _was_outside_liquid

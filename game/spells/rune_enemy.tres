@@ -1,0 +1,12 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://sim/spells/rune.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"enemy"
+title = "Враг"
+description = "Берёт у ближнего врага. Без тепла он замёрзнет, без движения оцепенеет."
+kind = 0
+origin = 2
+reach_cells = 20

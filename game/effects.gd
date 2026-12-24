@@ -6,6 +6,7 @@ const CellWorld: GDScript = preload("res://sim/cell_world.gd")
 const Session: GDScript = preload("res://sim/session.gd")
 const Rune: GDScript = preload("res://sim/spells/rune.gd")
 const Projectile: GDScript = preload("res://sim/spells/projectile.gd")
+const Enemy: GDScript = preload("res://sim/enemies/enemy.gd")
 const Wave: GDScript = preload("res://sim/spells/wave.gd")
 const DOT: float = 2.0
 const MOST: int = 500
@@ -17,6 +18,8 @@ const DROP: Color = Color(0.5, 0.85, 1.0)
 const SNOW: Color = Color(0.85, 0.97, 1.0)
 const STILL: Color = Color(0.7, 0.71, 0.88)
 const MOVED: Color = Color(0.55, 1.0, 0.62)
+const BLOOD: Color = Color(0.85, 0.36, 0.68)
+const HURT: Color = Color(1.0, 0.3, 0.3)
 const DUST: Color = Color(0.75, 0.78, 1.0)
 const LONGEST_SHAKE: float = 7.0
 
@@ -67,6 +70,23 @@ func after_step() -> void:
 		_burst(projectile)
 	for wave: Wave in _session.waves:
 		_sweep(wave)
+	for enemy: Enemy in _session.enemies:
+		if enemy.vitals.just_hurt:
+			_scatter(enemy.center(), 12, BLOOD, EMBER_HOT, 170.0)
+			shake(2.5)
+	for enemy: Enemy in _session.fallen:
+		var frozen: bool = enemy.vitals.killed_by in [&"cold", &"ice"]
+		_scatter(enemy.center(), 46, SNOW if frozen else BLOOD, DROP if frozen else EMBER_HOT, 260.0)
+		shake(4.0)
+	if _session.mage.just_hurt:
+		_scatter(_session.center(), 22, HURT, SNOW, 200.0)
+		shake(LONGEST_SHAKE)
+
+
+func _scatter(place: Vector2, count: int, color: Color, other: Color, speed: float) -> void:
+	for n: int in count:
+		_add(place + _away(12.0), _away(speed) + Vector2.UP * 50.0, color if n % 3 else other,
+			_random.randf_range(0.3, 0.9), 380.0)
 
 
 func splash(place: Vector2, strength: float) -> void:

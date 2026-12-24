@@ -7,6 +7,7 @@ const CellWorld: GDScript = preload("res://sim/cell_world.gd")
 const Session: GDScript = preload("res://sim/session.gd")
 const Rune: GDScript = preload("res://sim/spells/rune.gd")
 const SpellPlan: GDScript = preload("res://sim/spells/spell_plan.gd")
+const Enemy: GDScript = preload("res://sim/enemies/enemy.gd")
 const Projectile: GDScript = preload("res://sim/spells/projectile.gd")
 const Wave: GDScript = preload("res://sim/spells/wave.gd")
 ## Что станет с источником: замёрзнет или застынет.
@@ -133,10 +134,12 @@ func _draw() -> void:
 		for n: int in trail.size() - 1:
 			var share: float = float(n + 1) / trail.size()
 			draw_circle(trail[n], lerpf(2.0, 7.0, share),
-				Color(GIVEN[projectile.essence], share * 0.45))
+				Color(_color_of(projectile), share * 0.45))
 	for projectile: Projectile in _session.projectiles:
 		var place: Vector2 = _place_of(projectile)
-		_draw_mark(place, 9.0, projectile.essence, GIVEN[projectile.essence])
+		if projectile.owner != null:
+			draw_arc(place, 12.0, 0.0, TAU, 24, DEBT, 3.0)
+		_draw_mark(place, 9.0, projectile.essence, _color_of(projectile))
 		_draw_mark(place, 5.0, projectile.essence, CORE[projectile.essence])
 	for projectile: Projectile in _bursts:
 		var share: float = _bursts[projectile] / BURST_TIME
@@ -150,6 +153,8 @@ func _draw_plan(plan: SpellPlan) -> void:
 	var from: Vector2 = _session.center()
 	for i: int in plan.cells:
 		_draw_cell(i, Color(TAKEN[plan.essence], lerpf(0.4, 0.75, pulse)))
+	for enemy: Enemy in plan.enemies:
+		_draw_grip(enemy.box().grow(7.0 + 3.0 * pulse), TAKEN[plan.essence])
 	# Бегущие к магу точки показывают, что энергия уйдёт отсюда, а не придёт сюда.
 	for start: Vector2 in _pick_places(plan, 9):
 		var share: float = fposmod(_time * 0.9 + start.x * 0.013 + start.y * 0.007, 1.0)
@@ -162,8 +167,8 @@ func _draw_plan(plan: SpellPlan) -> void:
 		_draw_fans(from)
 
 	if plan.from_mage > 0:
-		if _session.spell.source().origin == Rune.Origin.WATER:
-			# Докуда маг дотягивается: видно, почему дальняя вода не помогла.
+		if _session.spell.source().origin != Rune.Origin.SELF:
+			# Докуда маг дотягивается: видно, почему дальний источник не помог.
 			draw_arc(from, _session.spell.source().reach_cells * CellWorld.CELL, 0.0, TAU, 96,
 				Color(TAKEN[plan.essence], 0.35), 1.5)
 		draw_arc(from, 32.0 + 3.0 * pulse, 0.0, TAU, 40, Color(DEBT, lerpf(0.5, 1.0, pulse)),
@@ -192,7 +197,7 @@ func _draw_flight(from: Vector2) -> void:
 	var blast: float = (flight.blast_cells + 0.5) * CellWorld.CELL
 	draw_circle(flight.position, blast, Color(color, 0.2))
 	draw_arc(flight.position, blast, 0.0, TAU, 32, color, 2.0)
-	_draw_push(from, _session.push_from_projectile(flight))
+	_draw_push(from, _session.push_from_projectile(flight, from))
 
 
 ## Веер волны: бледно всё, где она пройдёт, ярко клетки, которым она что-то отдаст.
@@ -239,9 +244,14 @@ func _show_price(plan: SpellPlan) -> void:
 	elif plan.stuns_mage:
 		_price.text = "ТЫ ОЦЕПЕНЕЕШЬ"
 	elif plan.from_mage == 0:
-		_price.text = "%s даст вода" % NAME[plan.essence].capitalize()
+		_price.text = "%s даст %s" % [NAME[plan.essence].capitalize(),
+			"вода" if plan.enemies.is_empty() else "враг"]
 	elif _session.spell.source().origin == Rune.Origin.SELF:
 		_price.text = "Всё %s из тебя" % NAME[plan.essence]
+	elif _session.spell.source().origin == Rune.Origin.ENEMY:
+		_price.text = "Рядом нет врага: всё %s из тебя" % NAME[plan.essence] \
+			if plan.from_world == 0 else "Враг почти пуст: %d%% %s из тебя" % [
+				ceili(100.0 * plan.from_mage / plan.needed), NAME_PART[plan.essence]]
 	elif plan.from_world == 0:
 		_price.text = "Воде рядом нечего отдать: всё %s из тебя" % NAME[plan.essence]
 	else:
@@ -262,6 +272,11 @@ func _draw_flow() -> void:
 			_flow_essence, GIVEN[_flow_essence])
 
 
+## Чужой снаряд красный и в кольце: его не спутать со своим.
+func _color_of(projectile: Projectile) -> Color:
+	return GIVEN[projectile.essence] if projectile.owner == null else DEBT
+
+
 ## Тепло рисуем кругом, движение ромбом.
 func _draw_mark(place: Vector2, size: float, essence: Rune.Essence, color: Color) -> void:
 	if essence == Rune.Essence.HEAT:
@@ -271,6 +286,15 @@ func _draw_mark(place: Vector2, size: float, essence: Rune.Essence, color: Color
 		draw_colored_polygon(PackedVector2Array([
 			place + Vector2(size, 0.0), place + Vector2(0.0, size),
 			place - Vector2(size, 0.0), place - Vector2(0.0, size)]), color)
+
+
+## Уголки вокруг врага, у которого сейчас заберём.
+func _draw_grip(area: Rect2, color: Color) -> void:
+	for corner: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.DOWN, Vector2.ONE]:
+		var place: Vector2 = area.position + area.size * corner
+		var inward: Vector2 = Vector2.ONE - corner * 2.0
+		draw_line(place, place + Vector2(inward.x * 10.0, 0.0), color, 3.0)
+		draw_line(place, place + Vector2(0.0, inward.y * 10.0), color, 3.0)
 
 
 func _draw_cell(i: int, color: Color) -> void:
@@ -284,6 +308,9 @@ func _flow_point(from: Vector2, to: Vector2, share: float) -> Vector2:
 
 func _pick_places(plan: SpellPlan, count: int) -> PackedVector2Array:
 	var places: PackedVector2Array = []
+	for n: int in (mini(count, 14) if not plan.enemies.is_empty() else 0):
+		var area: Rect2 = plan.enemies[n % plan.enemies.size()].box()
+		places.append(area.position + area.size * Vector2(fmod(n * 0.37, 1.0), fmod(n * 0.61, 1.0)))
 	for n: int in mini(count, plan.cells.size()):
 		places.append(_middle_of(plan.cells[n * plan.cells.size() / mini(count, plan.cells.size())]))
 	return places

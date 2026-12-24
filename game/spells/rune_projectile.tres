@@ -15,3 +15,4 @@ speed = 620.0
 heat_cells = 2.1
 motion_cells = 6.0
 push_speed = 760.0
+heat_damage = 2

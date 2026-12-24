@@ -18,9 +18,14 @@ const QUESTIONS: Dictionary[Rune.Kind, String] = {
 	Rune.Kind.SOURCE: "Откуда берём?", Rune.Kind.ESSENCE: "Что берём?",
 	Rune.Kind.FORM: "Как бьём?", Rune.Kind.CHANGE: "Что особенного?",
 }
+const PAYERS: Dictionary[Rune.Origin, String] = {
+	Rune.Origin.SELF: "Платишь ты:",
+	Rune.Origin.WATER: "Платит вода рядом. Если её не хватит, доплатишь ты: до",
+	Rune.Origin.ENEMY: "Платит ближний враг. Если рядом никого, доплатишь ты: до",
+}
 const NO_CHANGE_TITLE: String = "Ничего"
 const NO_CHANGE_DESCRIPTION: String = "Обычное заклинание."
-const CARD_SIZE: Vector2 = Vector2(275.0, 138.0)
+const CARD_SIZE: Vector2 = Vector2(275.0, 112.0)
 const SLOT_SIZE: Vector2 = Vector2(374.0, 58.0)
 const TEXT: Color = Color(0.95, 0.93, 0.9)
 const FAINT: Color = Color(0.72, 0.7, 0.79)
@@ -153,12 +158,11 @@ func _fill_icons(row: HBoxContainer, spell: Spell, size: float) -> void:
 
 
 func _describe_price(spell: Spell) -> String:
-	var from_self: bool = spell.source().origin == Rune.Origin.SELF
 	var heat: bool = spell.essence() == Rune.Essence.HEAT
 	var share: float = spell.form().cost(spell.essence()) \
 		/ (_settings.max_warmth if heat else _settings.max_vigor)
 	return "%s %d%% %s." % [
-		"Платишь ты:" if from_self else "Платит вода рядом. Если её не хватит, доплатишь ты: до",
+		PAYERS[spell.source().origin],
 		ceili(share * 100.0), "своего тепла" if heat else "своей бодрости"]
 
 
@@ -172,7 +176,7 @@ func _build(book: RuneBook) -> void:
 	var margin: MarginContainer = MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 62 if side in ["left", "right"] else 28)
+		margin.add_theme_constant_override("margin_" + side, 62 if side in ["left", "right"] else 22)
 	add_child(margin)
 	var page: VBoxContainer = VBoxContainer.new()
 	page.add_theme_constant_override("separation", 14)

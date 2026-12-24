@@ -9,10 +9,13 @@ const Session: GDScript = preload("res://sim/session.gd")
 const Rune: GDScript = preload("res://sim/spells/rune.gd")
 const RuneBook: GDScript = preload("res://sim/spells/rune_book.gd")
 const Spell: GDScript = preload("res://sim/spells/spell.gd")
+const EnemyType: GDScript = preload("res://sim/enemies/enemy_type.gd")
 const Projectile: GDScript = preload("res://sim/spells/projectile.gd")
 const MATERIALS: MaterialSet = preload("res://game/materials/materials.tres")
 const SETTINGS: PlayerSettings = preload("res://game/player/player_settings.tres")
 const BOOK: RuneBook = preload("res://game/spells/rune_book.tres")
+const ENEMY_TYPES: Array[EnemyType] = [
+	preload("res://game/enemies/runner.tres"), preload("res://game/enemies/shooter.tres")]
 const FLOOR_Y: int = 40
 
 
@@ -40,7 +43,7 @@ func test_every_combination_does_something() -> void:
 							spell.set_rune(rune)
 					_check_combination(spell)
 					tried += 1
-	check_equal(tried, 16, "сочетаний")
+	check_equal(tried, 24, "сочетаний")
 
 
 ## Руны в случайном порядке: игра либо понимает заклинание, либо объясняет ошибку.
@@ -185,7 +188,8 @@ func _random_play(run_seed: int, room: RoomData) -> Dictionary:
 	random.seed = run_seed
 	var spell: Spell = _spell([&"nearby_water", &"heat", &"wave"])
 	var session: Session = Session.new(
-		room.build_world(MATERIALS), SETTINGS, spell, room.start_point())
+		room.build_world(MATERIALS), SETTINGS, spell, room.start_point(),
+		room.build_waves(ENEMY_TYPES).slice(3), room.doors())
 	var heat: int = session.total_energy()
 	var motion: int = session.total_motion()
 	var move: float = 1.0
@@ -200,6 +204,7 @@ func _random_play(run_seed: int, room: RoomData) -> Dictionary:
 		if session.mage.dead:
 			# Чтобы проверка не кончалась на первой смерти, забираем тепло из стены.
 			session.mage.dead = false
+			session.mage.health = session.mage.max_health()
 			var needed: int = session.mage.max_warmth - session.mage.warmth
 			session.world.heat[0] -= needed
 			session.mage.warmth += needed

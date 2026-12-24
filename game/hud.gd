@@ -5,6 +5,7 @@ extends CanvasLayer
 const Session: GDScript = preload("res://sim/session.gd")
 const Rune: GDScript = preload("res://sim/spells/rune.gd")
 const Spell: GDScript = preload("res://sim/spells/spell.gd")
+const Enemy: GDScript = preload("res://sim/enemies/enemy.gd")
 const RuneIcons: GDScript = preload("res://game/ui/rune_icons.gd")
 const WARM: Color = Color(1.0, 0.58, 0.18)
 const FROZEN: Color = Color(0.45, 0.8, 1.0)
@@ -14,6 +15,7 @@ const DEBT: Color = Color(1.0, 0.24, 0.26)
 const PANEL: Color = Color(0.07, 0.065, 0.11, 0.86)
 const FRAME: Color = Color(0.32, 0.3, 0.42)
 const GOLD: Color = Color(1.0, 0.8, 0.38)
+const HOT_TITLE: Color = Color(1.0, 0.62, 0.5)
 const TEXT: Color = Color(0.95, 0.93, 0.9)
 const FAINT: Color = Color(0.7, 0.69, 0.78)
 const BAR: Vector2 = Vector2(210.0, 16.0)
@@ -29,6 +31,25 @@ const HINTS: Dictionary[StringName, Array] = {
 	&"switch": ["1 2 3", "сменить заклинание"],
 	&"editor": ["Tab", "собрать своё"],
 }
+## Причина смерти: крупно что случилось, мельче почему.
+const DEATHS: Dictionary[StringName, Array] = {
+	&"cold": ["Ты замёрз", "Магия забрала твоё тепло"],
+	&"fire": ["Ты сгорел", "Огонь жжёт всех, даже того, кто его зажёг"],
+	&"runner": ["Тебя сбил бегун", "Перед броском он приседает: отойди или перепрыгни"],
+	&"shooter": ["Тебя подстрелил стрелок", "Когда линия стала сплошной, уходи с неё"],
+}
+const HEART: String = "
+.##...##.
+####.####
+#########
+#########
+.#######.
+..#####..
+...###...
+....#...."
+const HEART_STEP: float = 25.0
+const BANNER_TIME: float = 1.8
+const HURT_TIME: float = 0.45
 const CANCEL_HINT: Array = ["Правая кнопка", "передумать"]
 
 @onready var _board: Control = $Board
@@ -45,10 +66,18 @@ var _late_vigor: float = 1.0
 var _hints: Dictionary[StringName, float] = {}
 var _done: Dictionary[StringName, bool] = {}
 var _death_time: float = 0.0
+var _win_time: float = 0.0
+var _heart: ImageTexture
+var _wave: int = 0
+var _banner_left: float = 0.0
+var _hurt_left: float = 0.0
+var _last_health: int = 0
 
 
 func _ready() -> void:
 	_font = ThemeDB.fallback_font
+	var white: Dictionary[String, Color] = {"#": Color.WHITE}
+	_heart = RuneIcons.draw_letters(HEART, white)
 	_board.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_board.draw.connect(_draw_board)
 	for hint: StringName in HINTS:
@@ -61,6 +90,15 @@ func show_session(session: Session, delta: float) -> void:
 	_late_warmth = _follow(_late_warmth, session.mage.share(), delta)
 	_late_vigor = _follow(_late_vigor, session.mage.vigor_share(), delta)
 	_death_time = _death_time + delta if session.mage.dead else 0.0
+	_win_time = _win_time + delta if session.won else 0.0
+	_banner_left = maxf(0.0, _banner_left - delta)
+	_hurt_left = maxf(0.0, _hurt_left - delta)
+	if session.wave_number() != _wave:
+		_wave = session.wave_number()
+		_banner_left = BANNER_TIME if _wave > 0 else 0.0
+	if session.mage.health < _last_health:
+		_hurt_left = HURT_TIME
+	_last_health = session.mage.health
 	for hint: StringName in _done:
 		_hints[hint] = move_toward(_hints[hint], 0.0, delta / HINT_TIME)
 	_board.queue_redraw()
@@ -84,8 +122,13 @@ func _follow(late: float, real: float, delta: float) -> float:
 func _draw_board() -> void:
 	if _session == null:
 		return
+	_draw_hurt()
 	if _session.mage.dead:
 		_draw_death()
+	elif _session.won:
+		_draw_victory()
+	else:
+		_draw_wave()
 	var heat_loss: float = 0.0
 	var motion_loss: float = 0.0
 	if _session.plan != null:
@@ -93,13 +136,14 @@ func _draw_board() -> void:
 			heat_loss = float(_session.plan.from_mage) / _session.mage.max_warmth
 		else:
 			motion_loss = float(_session.plan.from_mage) / _session.mage.max_vigor
-	_panel(Rect2(24.0, 22.0, 322.0, 66.0), FRAME, 2.0)
-	_draw_bar(34.0, "Тепло", _session.mage.share(), _late_warmth, heat_loss, FROZEN, WARM)
-	_draw_bar(60.0, "Бодрость", _session.mage.vigor_share(), _late_vigor, motion_loss, TIRED, LIVELY)
+	_panel(Rect2(24.0, 22.0, 322.0, 92.0), FRAME, 2.0)
+	_draw_hearts()
+	_draw_bar(60.0, "Тепло", _session.mage.share(), _late_warmth, heat_loss, FROZEN, WARM)
+	_draw_bar(86.0, "Бодрость", _session.mage.vigor_share(), _late_vigor, motion_loss, TIRED, LIVELY)
 	if _session.mage.stunned and not _session.mage.dead:
-		_write(Vector2(360.0, 74.0), "Ты оцепенел. Земля вернёт силы", 17, DEBT.lightened(0.3))
+		_write(Vector2(360.0, 100.0), "Ты оцепенел. Земля вернёт силы", 17, DEBT.lightened(0.3))
 	_draw_slots()
-	if not _session.mage.dead:
+	if not _session.mage.dead and not _session.won:
 		_draw_hints()
 
 
@@ -174,15 +218,70 @@ func _draw_hints() -> void:
 		x += key_width + _width(what, 14) + 28.0
 
 
-## Мир затягивает льдом, надпись проступает следом.
+## Мир темнеет, надпись проступает следом.
 func _draw_death() -> void:
 	var cold: float = smoothstep(0.0, 1.2, _death_time)
 	_board.draw_rect(Rect2(-20.0, -20.0, 1320.0, 760.0), Color(0.05, 0.12, 0.24, 0.72 * cold))
 	var text: float = smoothstep(0.3, 1.0, _death_time)
-	for line: Array in [["Ты замёрз", 54, 330.0, Color(0.75, 0.94, 1.0, text)],
-			["Магия забрала твоё тепло", 22, 372.0, Color(TEXT, text)],
-			["R или прыжок: начать заново", 18, 420.0, Color(FAINT, text)]]:
+	var frozen: bool = _session.mage.killed_by == &"cold"
+	var reason: Array = DEATHS.get(_session.mage.killed_by, ["Ты погиб", ""])
+	_write_page([[reason[0], 54, 330.0, Color(FROZEN.lightened(0.5) if frozen else HOT_TITLE, text)],
+		[reason[1], 22, 372.0, Color(TEXT, text)],
+		["Волна %d из %d" % [_session.wave_number(), _session.wave_count], 18, 408.0, Color(GOLD, text)],
+		["R или прыжок: начать заново", 18, 446.0, Color(FAINT, text)]])
+
+
+func _draw_victory() -> void:
+	var text: float = smoothstep(0.4, 1.4, _win_time)
+	_board.draw_rect(Rect2(-20.0, 262.0, 1320.0, 206.0), Color(0.05, 0.04, 0.08, 0.72 * text))
+	_write_page([["Комната твоя", 54, 330.0, Color(GOLD, text)],
+		["Все волны отбиты", 22, 372.0, Color(TEXT, text)],
+		["R: сыграть ещё раз", 18, 430.0, Color(FAINT, text)]])
+
+
+## Строки по центру: текст, размер, высота, цвет.
+func _write_page(lines: Array[Array]) -> void:
+	for line: Array in lines:
 		_write(Vector2(640.0 - _width(line[0], line[1]) * 0.5, line[2]), line[0], line[1], line[3])
+
+
+## Счётчик сверху, а в начале волны ещё и крупная надпись.
+func _draw_wave() -> void:
+	if _session.wave_count == 0 or _wave == 0:
+		return
+	var text: String = "Волна %d из %d" % [_wave, _session.wave_count]
+	_write(Vector2(640.0 - _width(text, 18) * 0.5, 44.0), text, 18, TEXT)
+	var count: int = _session.enemies.size()
+	for n: int in count:
+		_board.draw_rect(Rect2(640.0 - count * 9.0 + n * 18.0 + 4.0, 54.0, 10.0, 10.0),
+			RuneIcons.ENEMY)
+	if _banner_left > 0.0:
+		var strength: float = minf(1.0, _banner_left / 0.5) * minf(1.0, (BANNER_TIME - _banner_left) / 0.2)
+		_write(Vector2(640.0 - _width("Волна %d" % _wave, 48) * 0.5, 190.0), "Волна %d" % _wave, 48,
+			Color(GOLD, strength))
+
+
+func _draw_hearts() -> void:
+	_write(Vector2(36.0, 48.0), "Здоровье", 15, FAINT)
+	var health: int = _session.mage.health
+	for n: int in _session.mage.max_health():
+		var place: Vector2 = Vector2(122.0 + n * HEART_STEP, 33.0)
+		# Последнее сердце бьётся.
+		if health == 1 and n == 0:
+			place.y -= 2.0 * absf(sin(_time * 6.0))
+		_board.draw_texture_rect(_heart, Rect2(place + Vector2(0.0, 2.0), Vector2(18.0, 16.0)), false,
+			Color(0, 0, 0, 0.8))
+		_board.draw_texture_rect(_heart, Rect2(place, Vector2(18.0, 16.0)), false,
+			DEBT if n < health else Color(0.24, 0.22, 0.3))
+
+
+## Ранили: края экрана вспыхивают красным.
+func _draw_hurt() -> void:
+	if _hurt_left <= 0.0:
+		return
+	for n: int in 6:
+		_board.draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0).grow(-n * 9.0),
+			Color(DEBT, 0.5 * _hurt_left / HURT_TIME * (1.0 - n / 6.0)), false, 10.0)
 
 
 func _panel(area: Rect2, frame: Color, thickness: float) -> void:

@@ -1,6 +1,6 @@
 extends RefCounted
-## Запасы мага: тепло и бодрость. Ими он платит, если источника не хватило.
-## Без тепла маг умирает, без бодрости цепенеет.
+## Здоровье и запасы живого существа, мага или врага: тепло и бодрость.
+## Ими платят за магию. Без тепла существо умирает, без бодрости цепенеет.
 ## Греется, забирая тепло у клеток вокруг, поэтому и здесь ничего не берётся из воздуха.
 
 const CellWorld: GDScript = preload("res://sim/cell_world.gd")
@@ -11,6 +11,11 @@ const FASTEST_WARM_UP: float = 4.0
 
 var warmth: int
 var max_warmth: int
+var health: int
+## Отчего погиб: cold, fire, ice, slam или имя врага.
+var killed_by: StringName = &""
+## Последний шаг принёс рану.
+var just_hurt: bool = false
 var dead: bool = false
 ## Бодрость: запас движения. Может уйти в минус, тогда маг цепенеет.
 var vigor: int
@@ -18,6 +23,7 @@ var max_vigor: int
 var stunned: bool = false
 
 var _settings: PlayerSettings
+var _immune_ticks: int = 0
 
 
 func _init(settings: PlayerSettings) -> void:
@@ -26,6 +32,38 @@ func _init(settings: PlayerSettings) -> void:
 	warmth = max_warmth
 	max_vigor = roundi(settings.max_vigor * CellWorld.FULL_MOTION)
 	vigor = max_vigor
+	health = settings.max_health
+
+
+## Раз в шаг: проходит неуязвимость после раны.
+func recover() -> void:
+	just_hurt = false
+	_immune_ticks = maxi(0, _immune_ticks - 1)
+
+
+func is_immune() -> bool:
+	return _immune_ticks > 0
+
+
+## Возвращает false, если рана не засчитана.
+func hurt(amount: int, cause: StringName) -> bool:
+	if dead or _immune_ticks > 0 or amount <= 0:
+		return false
+	health = maxi(0, health - amount)
+	just_hurt = true
+	_immune_ticks = roundi(_settings.immune_time * CellWorld.STEPS_PER_SECOND)
+	if health == 0:
+		_die(cause)
+	return true
+
+
+func heal(amount: int) -> void:
+	if not dead:
+		health = mini(_settings.max_health, health + amount)
+
+
+func max_health() -> int:
+	return _settings.max_health
 
 
 func share() -> float:
@@ -57,7 +95,7 @@ func rest(world: CellWorld, on_floor: bool) -> void:
 func pay_heat(amount: int) -> void:
 	warmth -= amount
 	if warmth <= 0:
-		dead = true
+		_die(&"cold")
 
 
 ## Замёрзший или уставший маг бежит медленнее.
@@ -85,3 +123,8 @@ func warm_up(world: CellWorld, center: Vector2) -> void:
 		var taken: int = clampi(world.heat[i], 0, mini(portion, max_warmth - warmth))
 		world.heat[i] -= taken
 		warmth += taken
+
+
+func _die(cause: StringName) -> void:
+	dead = true
+	killed_by = cause

@@ -12,6 +12,8 @@ const WorldView: GDScript = preload("res://game/rooms/world_view.gd")
 const PlayerView: GDScript = preload("res://game/player/player_view.gd")
 const SpellView: GDScript = preload("res://game/spells/spell_view.gd")
 const SpellEditor: GDScript = preload("res://game/spells/spell_editor.gd")
+const EnemyType: GDScript = preload("res://sim/enemies/enemy_type.gd")
+const EnemyView: GDScript = preload("res://game/enemies/enemy_view.gd")
 const Hud: GDScript = preload("res://game/hud.gd")
 const Effects: GDScript = preload("res://game/effects.gd")
 const GlowView: GDScript = preload("res://game/glow_view.gd")
@@ -26,6 +28,8 @@ const CHECK_ARGUMENT: String = "--check"
 ## Движку нужно время, чтобы доиграть и отпустить звуки, иначе при выходе он пишет ошибку.
 const QUIET_BEFORE_QUIT: float = 0.15
 const SPLASH_SPEED: float = 90.0
+## Столько шагов после смерти прыжок ещё не начинает заново: игрок мог просто прыгать.
+const RESTART_PAUSE: int = 35
 const LANTERN: Color = Color(1.0, 0.86, 0.68)
 const LANTERN_RADIUS: float = 230.0
 const LANTERN_STRENGTH: float = 1.1
@@ -36,8 +40,10 @@ const LANTERN_STRENGTH: float = 1.1
 ## С какими заклинаниями игрок начинает. Сами ресурсы не меняются, меняются их копии.
 @export var first_spells: Array[Spell]
 @export var rune_book: RuneBook
+@export var enemy_types: Array[EnemyType]
 
 @onready var _world_view: WorldView = $World
+@onready var _enemy_view: EnemyView = $Enemies
 @onready var _player_view: PlayerView = $Player
 @onready var _spell_view: SpellView = $Spells
 @onready var _effects: Effects = $Effects
@@ -56,6 +62,7 @@ var _aiming: bool = false
 var _cast_requested: bool = false
 var _aim: Vector2 = Vector2.RIGHT
 var _was_wet: bool = false
+var _dead_steps: int = 0
 
 
 func _ready() -> void:
@@ -106,7 +113,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(_delta: float) -> void:
 	var jump_pressed: bool = Input.is_action_just_pressed("jump")
-	if Input.is_action_just_pressed("restart") or _session.mage.dead and jump_pressed:
+	_dead_steps = _dead_steps + 1 if _session.mage.dead else 0
+	if Input.is_action_just_pressed("restart") or _dead_steps > RESTART_PAUSE and jump_pressed:
 		_restart()
 		return
 	_previous_feet = _feet()
@@ -118,6 +126,7 @@ func _physics_process(_delta: float) -> void:
 	_cast_requested = false
 	_world_view.refresh()
 	_spell_view.after_step(_aim)
+	_enemy_view.after_step()
 	_effects.after_step()
 	_sounds.after_step()
 	_watch_splash()
@@ -144,6 +153,7 @@ func _process(delta: float) -> void:
 	_player_view.animate(
 		delta, _session.body.speed_x / player_settings.run_speed, _session.mage.share(),
 		_session.mage.stunned, _session.body.on_floor)
+	_player_view.blinking = _session.mage.is_immune() and not _session.mage.dead
 	var essence_color: Color = RuneIcons.color(_session.spell.runes[1])
 	_player_view.hold_spell(real_delta, _aim, _session.plan != null, essence_color)
 	_light_up()
@@ -173,6 +183,7 @@ func _light_up() -> void:
 		_world_view.add_light(hand, LANTERN_RADIUS, LANTERN.lerp(color, 0.3), LANTERN_STRENGTH)
 		_glow.add(hand, 26.0, Color(color, 0.75))
 		_glow.add(hand, 7.0, Color.WHITE)
+	_enemy_view.light_up(_world_view, _glow)
 	_spell_view.light_up(_world_view, _glow)
 	_world_view.show_lights()
 
@@ -225,12 +236,15 @@ func _stop_aiming() -> void:
 ## Комната и герой с самого начала. Собранные заклинания остаются.
 func _restart() -> void:
 	_session = Session.new(
-		room.build_world(materials), player_settings, _spells[_chosen], room.start_point())
+		room.build_world(materials), player_settings, _spells[_chosen], room.start_point(),
+		room.build_waves(enemy_types), room.doors())
 	_aiming = false
 	_cast_requested = false
 	_world_view.show_world(_session.world)
 	_spell_view.setup(_session)
+	_enemy_view.setup(_session)
 	_effects.setup(_session)
+	_dead_steps = 0
 	_sounds.setup(_session)
 	_was_wet = false
 	_magic_mouse.setup(_session.world)

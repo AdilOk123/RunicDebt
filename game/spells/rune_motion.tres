@@ -6,6 +6,6 @@
 script = ExtResource("1")
 id = &"motion"
 title = "Движение"
-description = "Толкает воду и тебя самого."
+description = "Толкает воду, врагов и тебя. Удар о стену ранит врага."
 kind = 1
 essence = 1

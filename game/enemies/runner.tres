@@ -1,0 +1,31 @@
+[gd_resource type="Resource" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://sim/enemies/enemy_type.gd" id="1"]
+[ext_resource type="Script" path="res://sim/player_settings.gd" id="2"]
+
+[sub_resource type="Resource" id="body"]
+script = ExtResource("2")
+body_width = 28.0
+body_height = 28.0
+run_speed = 185.0
+ground_start_time = 0.16
+ground_stop_time = 0.3
+air_stop_time = 0.9
+jump_height = 96.0
+corner_slide = 10.0
+max_health = 4
+immune_time = 0.5
+warm_up_per_second = 120.0
+frozen_run_scale = 0.3
+vigor_per_second = 7.0
+
+[resource]
+script = ExtResource("1")
+id = &"runner"
+title = "Бегун"
+letter = "r"
+body = SubResource("body")
+attack = 0
+attack_cells = 11.0
+prepare_time = 0.42
+rest_time = 0.75

@@ -5,6 +5,7 @@ extends RefCounted
 const Rune: GDScript = preload("res://sim/spells/rune.gd")
 const WATER: Color = Color(0.45, 0.8, 1.0)
 const SELF: Color = Color(0.96, 0.9, 0.8)
+const ENEMY: Color = Color(0.95, 0.52, 0.85)
 const HEAT: Color = Color(1.0, 0.62, 0.2)
 const MOTION: Color = Color(0.45, 0.95, 0.55)
 const FORM: Color = Color(0.8, 0.76, 1.0)
@@ -35,6 +36,18 @@ const DRAWINGS: Dictionary[StringName, String] = {
 ....###....
 ...##.##...
 ...##.##...",
+	&"enemy": "
+##.......##
+###.....###
+.#########.
+.#########.
+.#..###..#.
+.#..###..#.
+.#########.
+.#########.
+.##.#.#.##.
+..#.#.#.#..
+...........",
 	&"heat": "
 .....#.....
 ....##.....
@@ -122,7 +135,7 @@ static func icon(rune: Rune) -> ImageTexture:
 static func color(rune: Rune) -> Color:
 	match rune.kind:
 		Rune.Kind.SOURCE:
-			return WATER if rune.origin == Rune.Origin.WATER else SELF
+			return {Rune.Origin.WATER: WATER, Rune.Origin.ENEMY: ENEMY}.get(rune.origin, SELF)
 		Rune.Kind.ESSENCE:
 			return HEAT if rune.essence == Rune.Essence.HEAT else MOTION
 		Rune.Kind.FORM:

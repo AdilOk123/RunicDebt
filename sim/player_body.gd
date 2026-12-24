@@ -20,6 +20,8 @@ var run_scale: float = 1.0
 var just_jumped: bool = false
 ## Скорость удара о землю, 0 если приземления не было.
 var landing_speed: float = 0.0
+## Скорость удара о стену, 0 если удара не было.
+var crash_speed: float = 0.0
 ## На сколько точек подняло (минус) или опустило ступенькой.
 var step_shift: float = 0.0
 
@@ -28,7 +30,6 @@ var _settings: PlayerSettings
 var _late_jump_ticks: int = 0
 var _early_jump_ticks: int = 0
 var _rising_from_jump: bool = false
-## Какая часть тела в воде, от 0 до 1.
 var _in_water: float = 0.0
 
 
@@ -50,10 +51,16 @@ func push(velocity: Vector2) -> void:
 	_rising_from_jump = false
 
 
+## Какая часть тела в воде, от 0 до 1.
+func in_water() -> float:
+	return _in_water
+
+
 ## move от -1 (влево) до 1 (вправо).
 func step(move: float, jump_pressed: bool, jump_held: bool) -> void:
 	just_jumped = false
 	landing_speed = 0.0
+	crash_speed = 0.0
 	step_shift = 0.0
 	_in_water = _world.liquid_share(x, y, _settings.body_width, _settings.body_height)
 	if _in_water >= _settings.swim_share:
@@ -129,6 +136,7 @@ func _move_sideways(distance: float) -> void:
 			x = (ceilf((x + part + _settings.body_width) / cell) - 1.0) * cell - _settings.body_width
 		else:
 			x = (floorf((x + part) / cell) + 1.0) * cell
+		crash_speed = absf(speed_x)
 		speed_x = 0.0
 		return
 

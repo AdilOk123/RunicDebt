@@ -39,6 +39,7 @@ const EYE_WARM: Color = Color(1.0, 0.75, 0.3)
 const EYE_COLD: Color = Color(0.5, 0.88, 1.0)
 const COLD_TINT: Color = Color(0.5, 0.74, 1.0)
 const STUNNED_TINT: Color = Color(0.6, 0.6, 0.72)
+const HURT_TINT: Color = Color(1.0, 0.4, 0.4, 0.45)
 const STUN_MARK: Color = Color(0.55, 1.0, 0.62)
 const JUMP_STRETCH: Vector2 = Vector2(0.78, 1.22)
 const LANDING_SQUASH: Vector2 = Vector2(1.35, 0.68)
@@ -54,6 +55,9 @@ const SCARF_PART: float = 5.0
 const HAND_REACH: float = 24.0
 
 @onready var _dust: CPUParticles2D = $Dust
+
+## Только что ранен: мигает, пока его нельзя ранить снова.
+var blinking: bool = false
 
 var _texture: ImageTexture
 var _shape: Vector2 = Vector2.ONE
@@ -146,6 +150,8 @@ func _draw() -> void:
 	var color: Color = COLD_TINT.lerp(Color.WHITE, smoothstep(0.05, 0.6, _warmth))
 	if _stunned:
 		color = color.lerp(STUNNED_TINT, 0.8)
+	if blinking and fmod(_time, 0.16) < 0.08:
+		color = HURT_TINT
 	var stretch: Transform2D = Transform2D(
 		Vector2(_shape.x * _facing, 0.0), Vector2(-_lean, _shape.y), Vector2(0.0, _step_offset))
 	draw_set_transform_matrix(stretch)

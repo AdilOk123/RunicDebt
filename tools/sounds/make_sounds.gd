@@ -29,6 +29,15 @@ func _init() -> void:
 	_save("still", _still(), 0.17)
 	_save("stun", _stun(), 0.2)
 	_save("death", _death(), 0.26)
+	_save("hurt", _hurt(), 0.26)
+	_save("enemy_hurt", _enemy_hurt(), 0.2)
+	_save("enemy_fall", _enemy_fall(), 0.24)
+	_save("growl", _growl(), 0.17)
+	_save("lunge", _lunge(), 0.18)
+	_save("charge", _charge(), 0.12)
+	_save("enemy_shot", _enemy_shot(), 0.17)
+	_save("appear", _appear(), 0.12)
+	_save("win", _win(), 0.16)
 	_save("pick", _pluck(523.0, 0.16), 0.07)
 	_save("switch", _pluck(392.0, 0.12), 0.055)
 	_save("open", _two_plucks(294.0, 440.0), 0.08)
@@ -77,6 +86,66 @@ func _death() -> PackedFloat32Array:
 	sound = _mix(sound, _tone(2.0, 262.0, 174.0, 0.6, 3.6, 0.01), 0.7)
 	sound = _mix(sound, _tone(2.0, 110.0, 55.0, 0.8), 1.0)
 	return _mix(sound, _freeze(1.6, 26), 0.6)
+
+
+func _hurt() -> PackedFloat32Array:
+	var sound: PackedFloat32Array = _tone(0.4, 260.0, 70.0, 0.1, 18.0, 0.12)
+	return _mix(sound, _hiss(0.25, 2200.0, 300.0, 120.0, 0.001, 0.05), 0.8)
+
+
+# --- Враги ---
+
+func _enemy_hurt() -> PackedFloat32Array:
+	var sound: PackedFloat32Array = _tone(0.24, 420.0, 170.0, 0.07, 24.0, 0.1)
+	return _mix(sound, _hiss(0.16, 2600.0, 500.0, 200.0, 0.001, 0.035), 0.7)
+
+
+func _enemy_fall() -> PackedFloat32Array:
+	var sound: PackedFloat32Array = _tone(0.6, 330.0, 45.0, 0.17, 13.0, 0.12)
+	return _mix(sound, _hiss(0.5, 1800.0, 200.0, 90.0, 0.002, 0.12), 0.9)
+
+
+## Рык нарастает столько же, сколько длится замах.
+func _growl() -> PackedFloat32Array:
+	var sound: PackedFloat32Array = _tone(0.42, 85.0, 130.0, 1.0, 31.0, 0.22)
+	sound = _mix(sound, _hiss(0.42, 500.0, 900.0, 120.0, 0.35, 0.05), 0.7)
+	for n: int in sound.size():
+		sound[n] *= 0.35 + 0.65 * n / sound.size()
+	return sound
+
+
+func _lunge() -> PackedFloat32Array:
+	var sound: PackedFloat32Array = _hiss(0.3, 700.0, 2100.0, 250.0, 0.03, 0.08)
+	return _mix(sound, _tone(0.25, 180.0, 90.0, 0.08, 25.0, 0.15), 0.8)
+
+
+func _charge() -> PackedFloat32Array:
+	var sound: PackedFloat32Array = _tone(0.85, 220.0, 640.0, 3.0, 9.0, 0.02)
+	sound = _mix(sound, _tone(0.85, 331.0, 966.0, 3.0), 0.4)
+	for n: int in sound.size():
+		sound[n] *= pow(float(n) / sound.size(), 1.5)
+	return sound
+
+
+func _enemy_shot() -> PackedFloat32Array:
+	var sound: PackedFloat32Array = _tone(0.3, 620.0, 150.0, 0.08)
+	return _mix(sound, _hiss(0.3, 2400.0, 500.0, 200.0, 0.004, 0.06), 0.8)
+
+
+func _appear() -> PackedFloat32Array:
+	var sound: PackedFloat32Array = _tone(1.1, 70.0, 210.0, 4.0, 6.0, 0.06)
+	sound = _mix(sound, _tone(1.1, 105.0, 318.0, 4.0, 5.0, 0.06), 0.6)
+	for n: int in sound.size():
+		var share: float = float(n) / sound.size()
+		sound[n] *= share * minf(1.0, (1.0 - share) * 8.0)
+	return sound
+
+
+func _win() -> PackedFloat32Array:
+	var sound: PackedFloat32Array = _silence(2.4)
+	for n: int in 5:
+		_mix_at(sound, _pluck([294.0, 370.0, 440.0, 587.0, 740.0][n], 0.32), 1.0, n * 0.14)
+	return sound
 
 
 # --- Магия ---

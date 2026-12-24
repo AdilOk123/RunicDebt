@@ -1,4 +1,4 @@
-[gd_scene load_steps=20 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="Script" path="res://game/main.gd" id="1"]
 [ext_resource type="Resource" path="res://game/rooms/first_room.tres" id="2"]
@@ -19,6 +19,10 @@
 [ext_resource type="Script" path="res://game/effects.gd" id="17"]
 [ext_resource type="Script" path="res://game/glow_view.gd" id="18"]
 [ext_resource type="Script" path="res://game/sounds/sound_view.gd" id="19"]
+[ext_resource type="Script" path="res://game/enemies/enemy_view.gd" id="20"]
+[ext_resource type="Script" path="res://sim/enemies/enemy_type.gd" id="21"]
+[ext_resource type="Resource" path="res://game/enemies/runner.tres" id="22"]
+[ext_resource type="Resource" path="res://game/enemies/shooter.tres" id="23"]
 
 [sub_resource type="ShaderMaterial" id="cells"]
 shader = ExtResource("7")
@@ -30,11 +34,15 @@ materials = ExtResource("6")
 player_settings = ExtResource("3")
 first_spells = Array[ExtResource("15")]([ExtResource("9"), ExtResource("12"), ExtResource("13")])
 rune_book = ExtResource("14")
+enemy_types = Array[ExtResource("21")]([ExtResource("22"), ExtResource("23")])
 
 [node name="World" type="Node2D" parent="."]
 texture_filter = 1
 material = SubResource("cells")
 script = ExtResource("4")
+
+[node name="Enemies" type="Node2D" parent="."]
+script = ExtResource("20")
 
 [node name="Player" type="Node2D" parent="."]
 script = ExtResource("5")

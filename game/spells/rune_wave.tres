@@ -15,3 +15,4 @@ heat_cells = 15.0
 motion_cells = 14.0
 half_angle = 32.0
 push_speed = 640.0
+heat_damage = 2

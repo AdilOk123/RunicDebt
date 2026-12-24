@@ -5,13 +5,17 @@ extends Node
 const CellWorld: GDScript = preload("res://sim/cell_world.gd")
 const Session: GDScript = preload("res://sim/session.gd")
 const Rune: GDScript = preload("res://sim/spells/rune.gd")
+const SpellPlan: GDScript = preload("res://sim/spells/spell_plan.gd")
 const Projectile: GDScript = preload("res://sim/spells/projectile.gd")
+const Enemy: GDScript = preload("res://sim/enemies/enemy.gd")
+const EnemyType: GDScript = preload("res://sim/enemies/enemy_type.gd")
 const Wave: GDScript = preload("res://sim/spells/wave.gd")
 const FOLDER: String = "res://game/sounds/%s.wav"
 const SHOTS: Array[StringName] = [
 	&"step", &"jump", &"land", &"splash", &"heat_cast", &"heat_hit", &"motion_cast",
 	&"motion_hit", &"bounce", &"freeze", &"still", &"stun", &"death",
-	&"pick", &"switch", &"open", &"close"]
+	&"hurt", &"enemy_hurt", &"enemy_fall", &"growl", &"lunge", &"charge", &"enemy_shot",
+	&"appear", &"win", &"pick", &"switch", &"open", &"close"]
 const LOOPS: Array[StringName] = [
 	&"aim_loop", &"fire_loop", &"water_loop", &"steam_loop", &"cave_loop"]
 const WORLD_BUS: StringName = &"World"
@@ -51,6 +55,8 @@ var _walked: float = 0.0
 var _was_stunned: bool = false
 var _was_dead: bool = false
 var _turns: Dictionary[Projectile, int] = {}
+var _states: Dictionary[Enemy, Enemy.State] = {}
+var _was_won: bool = false
 
 
 func _ready() -> void:
@@ -89,6 +95,8 @@ func setup(session: Session) -> void:
 	_was_stunned = false
 	_was_dead = false
 	_turns.clear()
+	_states.clear()
+	_was_won = false
 
 
 ## Игра закрывается: замолкаем насовсем.
@@ -102,6 +110,7 @@ func fall_silent() -> void:
 func after_step() -> void:
 	_hear_mage()
 	_hear_magic()
+	_hear_enemies()
 	_hear_world()
 
 
@@ -171,6 +180,8 @@ func _hear_mage() -> void:
 		if _walked > STEP_LENGTH:
 			_walked = 0.0
 			play(&"step", feet)
+	if _session.mage.just_hurt:
+		play(&"hurt", feet)
 	if _session.mage.stunned and not _was_stunned:
 		play(&"stun", feet)
 	if _session.mage.dead and not _was_dead:
@@ -186,7 +197,7 @@ func _hear_magic() -> void:
 		if _session.cast_plan.from_world > 0:
 			# Источник слышно отдельно и с его стороны: там забрали.
 			var share: float = float(_session.cast_plan.from_world) / _session.cast_plan.needed
-			play(&"freeze" if heat else &"still", _place_of(_session.cast_plan.cells[0]),
+			play(&"freeze" if heat else &"still", _source_of(_session.cast_plan),
 				lerpf(0.4, 1.0, share))
 	for projectile: Projectile in _session.bursts:
 		play(&"heat_hit" if projectile.essence == Rune.Essence.HEAT else &"motion_hit",
@@ -201,6 +212,31 @@ func _hear_magic() -> void:
 		_turns[projectile] = projectile.turns.size()
 
 
+func _hear_enemies() -> void:
+	for enemy: Enemy in _session.enemies:
+		if enemy.vitals.just_hurt:
+			play(&"enemy_hurt", enemy.center())
+		if _states.get(enemy, -1) != enemy.state:
+			_states[enemy] = enemy.state
+			var lunges: bool = enemy.type.attack == EnemyType.Attack.LUNGE
+			match enemy.state:
+				Enemy.State.APPEARING:
+					play(&"appear", enemy.center())
+				Enemy.State.PREPARING:
+					play(&"growl" if lunges else &"charge", enemy.center())
+				Enemy.State.ATTACKING:
+					play(&"lunge", enemy.center())
+	for shot: Projectile in _session.shots:
+		play(&"enemy_shot", shot.position)
+	for enemy: Enemy in _session.fallen:
+		_states.erase(enemy)
+		play(&"freeze" if enemy.vitals.killed_by in [&"cold", &"ice"] else &"enemy_fall",
+			enemy.center(), 1.5 if enemy.vitals.killed_by == &"cold" else 1.0)
+	if _session.won and not _was_won:
+		play_interface(&"win")
+	_was_won = _session.won
+
+
 func _hear_world() -> void:
 	_wanted[&"fire_loop"] = _fullness(&"fire", LOUD_FIRE)
 	_wanted[&"steam_loop"] = _fullness(&"steam", LOUD_STEAM)
@@ -210,6 +246,10 @@ func _hear_world() -> void:
 ## Несколько клеток уже слышно, а сотня не оглушает.
 func _fullness(id: StringName, loud: float) -> float:
 	return sqrt(minf(1.0, _session.world.count_of(id) / loud))
+
+
+func _source_of(plan: SpellPlan) -> Vector2:
+	return _place_of(plan.cells[0]) if plan.enemies.is_empty() else plan.enemies[0].center()
 
 
 func _place_of(i: int) -> Vector2:

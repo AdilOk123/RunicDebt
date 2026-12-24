@@ -1,5 +1,5 @@
 extends Resource
-## Числа, от которых зависит, как ощущается движение.
+## Числа тела и запасов. У мага свои, у каждого врага свои.
 ## Расстояния в точках экрана (клетка 8 точек), время в секундах.
 
 @export_group("Размер")
@@ -40,7 +40,14 @@ extends Resource
 @export var water_gravity_scale: float = 0.45
 @export var water_fall_speed: float = 140.0
 
-@export_group("Тепло мага")
+@export_group("Здоровье")
+@export var max_health: int = 5
+## Сколько после раны нельзя ранить снова.
+@export var immune_time: float = 1.0
+## Воздух горячее этого обжигает, в градусах.
+@export var burns_at: float = 130.0
+
+@export_group("Тепло")
 ## 1 = нагреть одну клетку на градус. Заклинание «снаряд» стоит 4500.
 @export var max_warmth: float = 5000.0
 ## Сколько тепла маг набирает в секунду при 20 градусах вокруг.
@@ -51,7 +58,7 @@ extends Resource
 @export var frozen_below: float = 0.4
 @export var frozen_run_scale: float = 0.6
 
-@export_group("Движение мага")
+@export_group("Бодрость")
 ## 1 = всё движение одной клетки воды. Заклинания движения стоят 100.
 @export var max_vigor: float = 130.0
 ## Сколько бодрости в секунду даёт земля под ногами.
