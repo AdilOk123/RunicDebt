@@ -33,6 +33,14 @@ func test_main_scene_runs() -> void:
 	await tree.process_frame
 
 
+## Без переносов строк Windows командный файл с русскими буквами рассыпается.
+func test_command_files_have_windows_line_ends() -> void:
+	for file: String in DirAccess.get_files_at("res://tools"):
+		if file.get_extension() == "cmd":
+			var text: String = FileAccess.get_file_as_bytes("res://tools/" + file).get_string_from_utf8()
+			check_equal(text.count("\r\n"), text.count("\n"), "концы строк в " + file)
+
+
 func _collect(dir: String, into: PackedStringArray) -> void:
 	for file: String in DirAccess.get_files_at(dir):
 		if file.get_extension() in CHECKED_TYPES:

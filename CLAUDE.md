@@ -192,7 +192,7 @@ docs/       STATUS, HISTORY, SETUP, DECISIONS, IDEAS, GDD, PLAYTESTS, ART
 ```
 запуск игры: & "$env:USERPROFILE\Tools\Godot\Godot_v4.8-stable_win64_console.exe" --path .
 тесты: .\tools\test.cmd
-замер скорости:
+замер скорости: .\tools\bench.cmd
 сборка для игроков: .\tools\build.cmd
 ```
 
