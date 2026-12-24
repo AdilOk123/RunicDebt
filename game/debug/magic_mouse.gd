@@ -1,5 +1,5 @@
 extends Node2D
-## Временный инструмент для проверки мира, пока нет заклинаний.
+## Инструмент разработчика для проверки мира. В сборку для игроков не попадает.
 ## Включается и выключается клавишей F1.
 ## Левая кнопка греет, правая морозит, 8 льёт воду, 9 ставит дерево.
 ## Закон долга не соблюдает: берёт тепло и вещество из ниоткуда.
@@ -11,10 +11,16 @@ const DEGREES_PER_SECOND: float = 200.0
 const COLDEST: float = -60.0
 const HOTTEST: float = 700.0
 
-@onready var _label: Label = $Label
-
+var _label: Label = Label.new()
 var _world: CellWorld
 var _cell: Vector2i
+
+
+func _ready() -> void:
+	_label.add_theme_constant_override("outline_size", 6)
+	_label.add_theme_color_override("font_outline_color", Color(0.07, 0.08, 0.11))
+	add_child(_label)
+	hide()
 
 
 func setup(world: CellWorld) -> void:

@@ -12,6 +12,7 @@ signal sounded(title: StringName, pitch: float)
 const Rune: GDScript = preload("res://sim/spells/rune.gd")
 const RuneBook: GDScript = preload("res://sim/spells/rune_book.gd")
 const Spell: GDScript = preload("res://sim/spells/spell.gd")
+const Parts: GDScript = preload("res://game/ui/parts.gd")
 const RuneIcons: GDScript = preload("res://game/ui/rune_icons.gd")
 const PlayerSettings: GDScript = preload("res://sim/player_settings.gd")
 const QUESTIONS: Dictionary[Rune.Kind, String] = {
@@ -27,13 +28,9 @@ const NO_CHANGE_TITLE: String = "Ничего"
 const NO_CHANGE_DESCRIPTION: String = "Обычное заклинание."
 const CARD_SIZE: Vector2 = Vector2(275.0, 112.0)
 const SLOT_SIZE: Vector2 = Vector2(374.0, 58.0)
-const TEXT: Color = Color(0.95, 0.93, 0.9)
-const FAINT: Color = Color(0.72, 0.7, 0.79)
-const PANEL: Color = Color(0.11, 0.1, 0.16)
-const PANEL_HOVER: Color = Color(0.17, 0.155, 0.24)
-const FRAME: Color = Color(0.27, 0.25, 0.37)
-const CHOSEN: Color = Color(0.25, 0.19, 0.13)
-const ACCENT: Color = Color(1.0, 0.8, 0.38)
+const TEXT: Color = Parts.TEXT
+const FAINT: Color = Parts.FAINT
+const ACCENT: Color = Parts.ACCENT
 const SMALL_ICON: float = 22.0
 const CARD_ICON: float = 44.0
 const BIG_ICON: float = 55.0
@@ -77,6 +74,9 @@ func close() -> void:
 
 ## Кнопку открытия слушаем здесь же: иначе одно нажатие закрыло бы экран и тут же открыло снова.
 func _input(event: InputEvent) -> void:
+	if get_tree().paused and not visible:
+		# Сейчас открыто меню паузы.
+		return
 	if event.is_action_pressed("spell_editor"):
 		if visible:
 			close()
@@ -151,7 +151,7 @@ func _fill_icons(row: HBoxContainer, spell: Spell, size: float) -> void:
 		old.queue_free()
 	for rune: Rune in spell.runes:
 		if row.get_child_count() > 0:
-			var arrow: Label = _make_label("→", int(size * 0.62), FAINT)
+			var arrow: Label = Parts.make_label("→", int(size * 0.62), FAINT)
 			arrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			row.add_child(arrow)
 		row.add_child(_make_icon(rune, size))
@@ -182,19 +182,19 @@ func _build(book: RuneBook) -> void:
 	page.add_theme_constant_override("separation", 14)
 	margin.add_child(page)
 
-	page.add_child(_make_label("Собери заклинания", 30, TEXT))
+	page.add_child(Parts.make_label("Собери заклинания", 30, TEXT))
 	var slots: HBoxContainer = HBoxContainer.new()
 	slots.add_theme_constant_override("separation", 16)
 	page.add_child(slots)
 	for n: int in _spells.size():
-		var button: Button = _make_button(SLOT_SIZE)
+		var button: Button = Parts.make_button(SLOT_SIZE)
 		button.pressed.connect(_choose_slot.bind(n))
 		var line: HBoxContainer = HBoxContainer.new()
 		line.add_theme_constant_override("separation", 10)
 		line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 14)
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		button.add_child(line)
-		line.add_child(_make_label("%d " % (n + 1), 22, ACCENT))
+		line.add_child(Parts.make_label("%d " % (n + 1), 22, ACCENT))
 		var icons: HBoxContainer = HBoxContainer.new()
 		icons.add_theme_constant_override("separation", 7)
 		icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -211,7 +211,7 @@ func _build(book: RuneBook) -> void:
 		var column: VBoxContainer = VBoxContainer.new()
 		column.add_theme_constant_override("separation", 12)
 		columns.add_child(column)
-		column.add_child(_make_label(QUESTIONS[kind], 20, ACCENT))
+		column.add_child(Parts.make_label(QUESTIONS[kind], 20, ACCENT))
 		if kind == Rune.Kind.CHANGE:
 			column.add_child(_make_card(null, NO_CHANGE_TITLE, NO_CHANGE_DESCRIPTION))
 		for rune: Rune in book.of_kind(kind):
@@ -227,24 +227,24 @@ func _build(book: RuneBook) -> void:
 	var words: VBoxContainer = VBoxContainer.new()
 	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	result.add_child(words)
-	_sentence = _make_label("", 22, TEXT)
+	_sentence = Parts.make_label("", 22, TEXT)
 	words.add_child(_sentence)
-	_price = _make_label("", 16, FAINT)
+	_price = Parts.make_label("", 16, FAINT)
 	words.add_child(_price)
 	var bottom: HBoxContainer = HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 20)
 	page.add_child(bottom)
-	var done: Button = _make_button(Vector2(220.0, 46.0))
+	var done: Button = Parts.make_button(Vector2(220.0, 46.0))
 	done.toggle_mode = false
 	done.text = "В игру"
 	done.add_theme_font_size_override("font_size", 20)
 	done.pressed.connect(close)
 	bottom.add_child(done)
-	bottom.add_child(_make_label("Tab или Esc: в игру.   1, 2, 3: какое заклинание собираем.   M: звук", 16, FAINT))
+	bottom.add_child(Parts.make_label("Tab или Esc: в игру.   1, 2, 3: какое заклинание собираем.   M: звук", 16, FAINT))
 
 
 func _make_card(rune: Rune, title: String, description: String) -> Button:
-	var card: Button = _make_button(CARD_SIZE)
+	var card: Button = Parts.make_button(CARD_SIZE)
 	card.pressed.connect(_choose_rune.bind(rune))
 	_rune_buttons[card] = rune
 	var row: HBoxContainer = HBoxContainer.new()
@@ -259,8 +259,8 @@ func _make_card(rune: Rune, title: String, description: String) -> Button:
 	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lines.add_theme_constant_override("separation", 0)
 	row.add_child(lines)
-	lines.add_child(_make_label(title, 20, TEXT if rune == null else RuneIcons.color(rune)))
-	var about: Label = _make_label(description, 13, FAINT)
+	lines.add_child(Parts.make_label(title, 20, TEXT if rune == null else RuneIcons.color(rune)))
+	var about: Label = Parts.make_label(description, 13, FAINT)
 	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lines.add_child(about)
 	return card
@@ -276,41 +276,3 @@ func _make_icon(rune: Rune, size: float) -> TextureRect:
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return icon
-
-
-func _make_label(text: String, size: int, color: Color) -> Label:
-	var label: Label = Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", color)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return label
-
-
-## Выбранная кнопка отличается и цветом, и толстой рамкой.
-func _make_button(size: Vector2) -> Button:
-	var button: Button = Button.new()
-	button.toggle_mode = true
-	button.custom_minimum_size = size
-	button.add_theme_stylebox_override("normal", _make_box(PANEL, 2, FRAME))
-	button.add_theme_stylebox_override("hover", _make_box(PANEL_HOVER, 2, FAINT))
-	button.add_theme_stylebox_override("pressed", _make_box(CHOSEN, 3, ACCENT))
-	button.add_theme_stylebox_override("hover_pressed", _make_box(CHOSEN, 3, ACCENT))
-	var focus: StyleBoxFlat = _make_box(Color.TRANSPARENT, 1, TEXT)
-	focus.set_expand_margin_all(4.0)
-	button.add_theme_stylebox_override("focus", focus)
-	for state: String in ["font_color", "font_hover_color", "font_pressed_color",
-			"font_hover_pressed_color", "font_focus_color"]:
-		button.add_theme_color_override(state, TEXT)
-	return button
-
-
-func _make_box(color: Color, border: int, border_color: Color) -> StyleBoxFlat:
-	var box: StyleBoxFlat = StyleBoxFlat.new()
-	box.bg_color = color
-	box.set_border_width_all(border)
-	box.border_color = border_color
-	box.set_corner_radius_all(5)
-	box.corner_detail = 1
-	box.set_content_margin_all(10.0)
-	return box

@@ -7,3 +7,6 @@ build/
 
 # Личные настройки
 .claude/settings.local.json
+
+# Номер сборки, создаётся на время сборки
+version.txt

@@ -7,7 +7,6 @@
 [ext_resource type="Script" path="res://game/player/player_view.gd" id="5"]
 [ext_resource type="Resource" path="res://game/materials/materials.tres" id="6"]
 [ext_resource type="Shader" path="res://game/rooms/cells.gdshader" id="7"]
-[ext_resource type="Script" path="res://game/debug/magic_mouse.gd" id="8"]
 [ext_resource type="Resource" path="res://game/spells/first_spell.tres" id="9"]
 [ext_resource type="Script" path="res://game/spells/spell_view.gd" id="10"]
 [ext_resource type="Script" path="res://game/hud.gd" id="11"]
@@ -23,6 +22,7 @@
 [ext_resource type="Script" path="res://sim/enemies/enemy_type.gd" id="21"]
 [ext_resource type="Resource" path="res://game/enemies/runner.tres" id="22"]
 [ext_resource type="Resource" path="res://game/enemies/shooter.tres" id="23"]
+[ext_resource type="Script" path="res://game/ui/pause_menu.gd" id="24"]
 
 [sub_resource type="ShaderMaterial" id="cells"]
 shader = ExtResource("7")
@@ -97,11 +97,8 @@ layer = 2
 visible = false
 script = ExtResource("16")
 
-[node name="MagicMouse" type="Node2D" parent="."]
+[node name="PauseMenu" type="CanvasLayer" parent="."]
+process_mode = 3
+layer = 3
 visible = false
-script = ExtResource("8")
-
-[node name="Label" type="Label" parent="MagicMouse"]
-theme_override_constants/outline_size = 6
-theme_override_colors/font_outline_color = Color(0.07, 0.08, 0.11, 1)
-theme_override_font_sizes/font_size = 16
+script = ExtResource("24")

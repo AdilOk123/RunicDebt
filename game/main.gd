@@ -19,7 +19,10 @@ const Effects: GDScript = preload("res://game/effects.gd")
 const GlowView: GDScript = preload("res://game/glow_view.gd")
 const SoundView: GDScript = preload("res://game/sounds/sound_view.gd")
 const RuneIcons: GDScript = preload("res://game/ui/rune_icons.gd")
-const MagicMouse: GDScript = preload("res://game/debug/magic_mouse.gd")
+const PauseMenu: GDScript = preload("res://game/ui/pause_menu.gd")
+const Journal: GDScript = preload("res://game/journal.gd")
+## Есть только у разработчика: в сборку этот файл не попадает, поэтому без preload.
+const MAGIC_MOUSE: String = "res://game/debug/magic_mouse.gd"
 ## Скорость времени, пока игрок целится, и как быстро она меняется.
 const AIMING_TIME_SCALE: float = 0.15
 const TIME_SCALE_CHANGE: float = 9.0
@@ -51,7 +54,7 @@ const LANTERN_STRENGTH: float = 1.1
 @onready var _sounds: SoundView = $Sounds
 @onready var _spell_editor: SpellEditor = $SpellEditor
 @onready var _hud: Hud = $Hud
-@onready var _magic_mouse: MagicMouse = $MagicMouse
+@onready var _pause_menu: PauseMenu = $PauseMenu
 
 var _session: Session
 var _spells: Array[Spell] = []
@@ -63,6 +66,9 @@ var _cast_requested: bool = false
 var _aim: Vector2 = Vector2.RIGHT
 var _was_wet: bool = false
 var _dead_steps: int = 0
+var _magic_mouse: Node2D
+## Только в собранной игре, в редакторе и тестах null.
+var _journal: Journal
 
 
 func _ready() -> void:
@@ -70,11 +76,23 @@ func _ready() -> void:
 		_spells.append(spell.copy())
 	_spell_editor.setup(_spells, rune_book, player_settings)
 	_spell_editor.opened.connect(_stop_aiming)
+	_spell_editor.opened.connect(_hud.learn.bind(&"editor"))
 	_spell_editor.slot_chosen.connect(_choose_spell)
 	_spell_editor.spells_changed.connect(_show_spells)
 	_spell_editor.visibility_changed.connect(
 		func() -> void: _hud.visible = not _spell_editor.visible)
 	_spell_editor.sounded.connect(_sounds.play_interface)
+	_pause_menu.opened.connect(_stop_aiming)
+	_pause_menu.sounded.connect(_sounds.play_interface)
+	_pause_menu.restart_chosen.connect(_restart)
+	_pause_menu.quit_chosen.connect(_quit_softly)
+	if OS.has_feature("editor"):
+		_magic_mouse = (load(MAGIC_MOUSE) as GDScript).new()
+		add_child(_magic_mouse)
+	elif CHECK_ARGUMENT not in OS.get_cmdline_user_args():
+		_journal = Journal.new()
+		_journal.start(OS.get_executable_path().get_base_dir())
+		OS.add_logger(_journal)
 	_restart()
 	_show_spells()
 	get_tree().auto_accept_quit = false
@@ -85,6 +103,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
 	get_tree().auto_accept_quit = true
+	if _journal != null:
+		OS.remove_logger(_journal)
 
 
 func _notification(what: int) -> void:
@@ -93,6 +113,8 @@ func _notification(what: int) -> void:
 
 
 func _quit_softly() -> void:
+	if _journal != null:
+		_journal.finish_run(_session, "вышел из игры")
 	get_tree().paused = true
 	_sounds.fall_silent()
 	await get_tree().create_timer(QUIET_BEFORE_QUIT, true, false, true).timeout
@@ -130,6 +152,8 @@ func _physics_process(_delta: float) -> void:
 	_effects.after_step()
 	_sounds.after_step()
 	_watch_splash()
+	if _journal != null:
+		_journal.after_step(_session)
 	if absf(_session.body.speed_x) > player_settings.run_speed * 0.8:
 		_hud.learn(&"run")
 	if _session.body.just_jumped:
@@ -160,6 +184,8 @@ func _process(delta: float) -> void:
 	_sounds.aiming = _session.plan != null
 	position = _effects.shake_offset(real_delta)
 	_hud.show_session(_session, real_delta)
+	if _journal != null:
+		_journal.after_frame(real_delta)
 
 
 ## Герой влетел в воду или выскочил из неё: брызги и звук тем сильнее, чем быстрее.
@@ -189,9 +215,9 @@ func _light_up() -> void:
 
 
 func _read_aim() -> void:
-	if Input.is_action_just_pressed("debug_toggle"):
+	if _magic_mouse != null and Input.is_action_just_pressed("debug_toggle"):
 		_magic_mouse.visible = not _magic_mouse.visible
-	if _magic_mouse.visible or _session.mage.dead or _session.mage.stunned:
+	if _magic_mouse != null and _magic_mouse.visible or _session.mage.dead or _session.mage.stunned:
 		_aiming = false
 		return
 	var stick: Vector2 = Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
@@ -223,9 +249,8 @@ func _show_spells() -> void:
 	_hud.show_spells(_spells, _chosen)
 
 
-## Экран сборки открылся посреди прицеливания: выстрела не будет.
+## Экран сборки или пауза открылись посреди прицеливания: выстрела не будет.
 func _stop_aiming() -> void:
-	_hud.learn(&"editor")
 	_sounds.aiming = false
 	_aiming = false
 	_cast_requested = false
@@ -235,6 +260,10 @@ func _stop_aiming() -> void:
 
 ## Комната и герой с самого начала. Собранные заклинания остаются.
 func _restart() -> void:
+	if _journal != null:
+		if _session != null:
+			_journal.finish_run(_session, "начал заново")
+		_journal.start_run()
 	_session = Session.new(
 		room.build_world(materials), player_settings, _spells[_chosen], room.start_point(),
 		room.build_waves(enemy_types), room.doors())
@@ -247,7 +276,8 @@ func _restart() -> void:
 	_dead_steps = 0
 	_sounds.setup(_session)
 	_was_wet = false
-	_magic_mouse.setup(_session.world)
+	if _magic_mouse != null:
+		_magic_mouse.call("setup", _session.world)
 	_previous_feet = _feet()
 	_player_view.on_respawned()
 

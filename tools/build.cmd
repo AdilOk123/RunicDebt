@@ -23,10 +23,22 @@ if exist "%EXE%" (
 	exit /b 1
 )
 
+rem Номер сборки, он же в имени архива, в меню паузы и в журнале: дата и номер сохранения в Git. Плюс означает несохранённые правки.
+set "VERSION=nogit"
+for /f %%v in ('git -C "%~dp0.." rev-parse --short HEAD') do set "VERSION=%%v"
+for /f %%c in ('git -C "%~dp0.." status --porcelain') do set "DIRTY=+"
+for /f %%d in ('powershell -NoProfile -Command "Get-Date -Format yyyy-MM-dd"') do set "TODAY=%%d"
+set "VERSION=%TODAY%-%VERSION%%DIRTY%"
+set "NUMBER=%~dp0..\version.txt"
+>"%NUMBER%" echo %VERSION%
+
 echo.
 echo Собираю игру...
-"%GODOT%" --headless --path "%~dp0.." --export-release Windows "%EXE%"
-if %errorlevel% neq 0 goto failed
+rem Отладочная сборка: ошибка в скрипте пишется в журнал, а не закрывает игру. Медленнее на 8%%.
+"%GODOT%" --headless --path "%~dp0.." --export-debug Windows "%EXE%"
+set "RESULT=%errorlevel%"
+del "%NUMBER%"
+if %RESULT% neq 0 goto failed
 if not exist "%EXE%" goto failed
 
 echo Проверяю, что собранная игра запускается...
@@ -38,14 +50,9 @@ if not exist "%LOG%" goto failed
 findstr /c:"ERROR" "%LOG%"
 if %errorlevel% equ 0 goto failed
 
-rem Версия в имени архива: дата и номер сохранения в Git. Плюс означает несохранённые правки.
-set "VERSION=nogit"
-for /f %%v in ('git -C "%~dp0.." rev-parse --short HEAD') do set "VERSION=%%v"
-for /f %%c in ('git -C "%~dp0.." status --porcelain') do set "DIRTY=+"
-for /f %%d in ('powershell -NoProfile -Command "Get-Date -Format yyyy-MM-dd"') do set "TODAY=%%d"
-set "ZIP=RunicDebt-%TODAY%-%VERSION%%DIRTY%.zip"
+set "ZIP=RunicDebt-%VERSION%.zip"
 if exist "%BUILD%\%ZIP%" del "%BUILD%\%ZIP%"
-"%SystemRoot%\System32\tar.exe" -a -c -f "%BUILD%\%ZIP%" -C "%BUILD%" RunicDebt.exe
+"%SystemRoot%\System32\tar.exe" -a -c -f "%BUILD%\%ZIP%" -C "%BUILD%" RunicDebt.exe -C "%~dp0playtest" README.txt
 if %errorlevel% neq 0 goto failed
 
 echo.
