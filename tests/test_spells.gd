@@ -19,9 +19,11 @@ func test_spell_grammar() -> void:
 	check(not wrong.find_mistake().is_empty(), "пустое заклинание")
 	wrong.runes = [SPELL.runes[1], SPELL.runes[0], SPELL.runes[2]]
 	check(not wrong.find_mistake().is_empty(), "руны не по порядку")
-	wrong.runes = SPELL.runes + SPELL.runes
+	wrong.runes = SPELL.runes.duplicate()
+	wrong.runes.append_array(SPELL.runes)
 	check(not wrong.find_mistake().is_empty(), "слишком много рун")
-	wrong.runes = SPELL.runes + [SPELL.runes[2]]
+	wrong.runes = SPELL.runes.duplicate()
+	wrong.runes.append(SPELL.runes[2])
 	check(not wrong.find_mistake().is_empty(), "лишние руны")
 
 

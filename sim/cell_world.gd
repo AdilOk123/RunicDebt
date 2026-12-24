@@ -185,6 +185,7 @@ func push(cells: PackedInt32Array, amount: int, distance: int, away: Vector2, di
 			order.append(int(from.length_squared() * 16.0) << 20 | i)
 	order.sort()
 	order.reverse()
+	var blocked: PackedInt32Array = []
 	# Дальние клетки уходят первыми и освобождают место ближним.
 	for n: int in order.size():
 		var i: int = order[n] & 0xFFFFF
@@ -194,11 +195,22 @@ func push(cells: PackedInt32Array, amount: int, distance: int, away: Vector2, di
 		var way: Vector2 = direction
 		if way == Vector2.ZERO:
 			way = Vector2(i % width, i / width) - away + Vector2(0.0, -1.5)
-		_throw(i, way.normalized(), distance)
+		way = way.normalized()
+		if not _throw(i, way, distance) and way.y > 0.0:
+			blocked.append(i)
 	ground_motion += amount
+	# Ударили по воде сверху, и вниз ей некуда: плещет вверх. Теперь первыми летят
+	# ближние, они и лежат у поверхности.
+	blocked.reverse()
+	for i: int in blocked:
+		var way: Vector2 = direction
+		if way == Vector2.ZERO:
+			way = Vector2(i % width, i / width) - away
+		_throw(i, Vector2(way.x, -way.y).normalized(), distance)
 
 
-func _throw(i: int, way: Vector2, distance: int) -> void:
+## Возвращает false, если клетке некуда лететь.
+func _throw(i: int, way: Vector2, distance: int) -> bool:
 	var from: Vector2 = Vector2(i % width, i / width)
 	var target: int = i
 	for step_count: int in range(1, distance + 1):
@@ -211,8 +223,10 @@ func _throw(i: int, way: Vector2, distance: int) -> void:
 		if material[next] != EMPTY:
 			break
 		target = next
-	if target != i:
-		_swap(i, target, 0)
+	if target == i:
+		return false
+	_swap(i, target, 0)
+	return true
 
 
 # --- Вмешательство снаружи: постройка комнаты и отладка. Закон долга не соблюдает ---

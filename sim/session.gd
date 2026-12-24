@@ -63,6 +63,13 @@ func step(
 			_cast(aim)
 
 
+## Меняет заклинание в руке. Если игрок целится, план сразу пересчитывается.
+func choose(new_spell: Spell) -> void:
+	spell = new_spell
+	if plan != null:
+		plan = SpellPlan.make(world, mage, center(), spell)
+
+
 func center() -> Vector2:
 	return Vector2(body.x + _settings.body_width * 0.5, body.y + _settings.body_height * 0.5)
 
@@ -77,6 +84,25 @@ func predict_flight(aim: Vector2) -> Projectile:
 ## Кого заденет волна. С отскоком их две: вперёд и назад.
 func predict_waves(aim: Vector2) -> Array[Wave]:
 	return _make_waves(aim, SpellPlan.to_units(spell.form().cost(spell.essence()), spell.essence()))
+
+
+## Куда и как сильно движение толкнёт самого мага.
+func push_from_waves(from: Array[Wave]) -> Vector2:
+	var total: Vector2 = Vector2.ZERO
+	for wave: Wave in from:
+		if wave.essence == Rune.Essence.MOTION:
+			# Отдача: сколько толкнул вперёд, столько получил назад.
+			total -= wave.direction * spell.form().push_speed / from.size()
+	return total
+
+
+func push_from_projectile(projectile: Projectile) -> Vector2:
+	if projectile.essence != Rune.Essence.MOTION:
+		return Vector2.ZERO
+	var offset: Vector2 = center() - projectile.position
+	var reach: float = projectile.blast_cells * CellWorld.CELL * PUSH_REACH_SCALE
+	var strength: float = 1.0 - offset.length() / reach
+	return offset.normalized() * projectile.push_speed * sqrt(maxf(0.0, strength))
 
 
 ## Закон долга: эта сумма не меняется, что бы игрок ни делал.
@@ -104,9 +130,7 @@ func _cast(aim: Vector2) -> void:
 	waves = _make_waves(aim, cast_plan.needed)
 	for wave: Wave in waves:
 		wave.execute(world)
-		if wave.essence == Rune.Essence.MOTION:
-			# Отдача: сколько толкнул вперёд, столько получил назад.
-			body.push(-wave.direction * spell.form().push_speed / waves.size())
+	_push_mage(push_from_waves(waves))
 
 
 func _make_projectile(aim: Vector2, energy: int) -> Projectile:
@@ -132,16 +156,12 @@ func _fly_projectiles() -> void:
 		if projectile.landed:
 			projectile.burst(world)
 			bursts.append(projectile)
-			if projectile.essence == Rune.Essence.MOTION:
-				_push_mage(projectile)
+			_push_mage(push_from_projectile(projectile))
 		else:
 			flying.append(projectile)
 	projectiles = flying
 
 
-func _push_mage(projectile: Projectile) -> void:
-	var offset: Vector2 = center() - projectile.position
-	var reach: float = projectile.blast_cells * CellWorld.CELL * PUSH_REACH_SCALE
-	var strength: float = 1.0 - offset.length() / reach
-	if strength > 0.0:
-		body.push(offset.normalized() * projectile.push_speed * sqrt(strength))
+func _push_mage(velocity: Vector2) -> void:
+	if velocity != Vector2.ZERO:
+		body.push(velocity)

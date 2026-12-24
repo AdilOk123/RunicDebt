@@ -8,12 +8,14 @@ const MaterialType: GDScript = preload("res://sim/material_type.gd")
 var _world: CellWorld
 var _cells: ImageTexture
 var _heat: ImageTexture
+var _motion: ImageTexture
 
 
 func show_world(world: CellWorld) -> void:
 	_world = world
 	_cells = ImageTexture.create_from_image(_cells_image())
-	_heat = ImageTexture.create_from_image(_heat_image())
+	_heat = ImageTexture.create_from_image(_numbers_image(world.heat))
+	_motion = ImageTexture.create_from_image(_numbers_image(world.motion_store))
 	var colors: PackedColorArray = []
 	var solid: PackedFloat32Array = []
 	for type: MaterialType in world.materials.types:
@@ -23,6 +25,9 @@ func show_world(world: CellWorld) -> void:
 	solid.resize(16)
 	var shader: ShaderMaterial = material
 	shader.set_shader_parameter("heat_map", _heat)
+	shader.set_shader_parameter("motion_map", _motion)
+	shader.set_shader_parameter("still_below", float(CellWorld.STILL_BELOW))
+	shader.set_shader_parameter("full_motion", float(CellWorld.FULL_MOTION))
 	shader.set_shader_parameter("colors", colors)
 	shader.set_shader_parameter("solid", solid)
 	shader.set_shader_parameter("units_per_degree", float(MaterialSet.DEGREE))
@@ -33,7 +38,8 @@ func show_world(world: CellWorld) -> void:
 
 func refresh() -> void:
 	_cells.update(_cells_image())
-	_heat.update(_heat_image())
+	_heat.update(_numbers_image(_world.heat))
+	_motion.update(_numbers_image(_world.motion_store))
 
 
 func _draw() -> void:
@@ -47,6 +53,7 @@ func _cells_image() -> Image:
 		_world.width, _world.height, false, Image.FORMAT_R8, _world.material)
 
 
-func _heat_image() -> Image:
+## Целые числа клеток как картинка: по байту числа в каждом канале.
+func _numbers_image(numbers: PackedInt32Array) -> Image:
 	return Image.create_from_data(
-		_world.width, _world.height, false, Image.FORMAT_RGBA8, _world.heat.to_byte_array())
+		_world.width, _world.height, false, Image.FORMAT_RGBA8, numbers.to_byte_array())

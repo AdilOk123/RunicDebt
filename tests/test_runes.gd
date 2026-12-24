@@ -60,18 +60,35 @@ func test_nonsense_spells_do_nothing() -> void:
 	check(refused > 30, "бессмыслица встречалась")
 
 
-func test_still_water_hangs_then_wakes() -> void:
+func test_still_water_hangs() -> void:
 	var world: CellWorld = CellWorld.new(30, 30, MATERIALS)
 	_fill(world, Rect2i(10, 5, 4, 4), &"water")
-	for i: int in world.material.size():
-		world.motion_store[i] = 0
+	_make_still(world, Rect2i(10, 5, 4, 4))
 	for tick: int in 60:
 		world.step()
 	check(world.is_liquid(10, 5) and world.is_liquid(13, 8), "застывшая вода висит")
-	_fill(world, Rect2i(14, 5, 6, 4), &"water")
-	for tick: int in 300:
+
+
+## Пруд, у которого угол застыл: живая вода вокруг постепенно его будит.
+func test_still_water_wakes_in_pond() -> void:
+	var corner: Rect2i = Rect2i(10, 5, 4, 4)
+	var world: CellWorld = CellWorld.new(30, 30, MATERIALS)
+	_fill(world, Rect2i(9, 5, 12, 11), &"stone")
+	_fill(world, Rect2i(10, 5, 10, 10), &"water")
+	_make_still(world, corner)
+	var motion: int = world.total_motion()
+	for tick: int in 900:
 		world.step()
-	check(not world.is_liquid(10, 5), "живая вода разбудила застывшую")
+	for y: int in range(corner.position.y, corner.end.y):
+		for x: int in range(corner.position.x, corner.end.x):
+			var store: int = world.motion_store[y * world.width + x]
+			check(store >= CellWorld.STILL_BELOW, "проснулась клетка %d, %d: %d" % [x, y, store])
+	_fill(world, Rect2i(10, 15, 1, 1), &"empty")
+	for tick: int in 900:
+		world.step()
+	check(not world.is_liquid(10, 5), "проснувшаяся вода стекла")
+	check_equal(world.count_of(&"water"), 100, "вода не пропала")
+	check_equal(world.total_motion(), motion, "движение не пропало")
 
 
 func test_taking_motion_from_self_stuns_and_passes() -> void:
@@ -116,6 +133,30 @@ func test_wave_lights_wood_and_throws_water() -> void:
 		for x: int in range(38, 79):
 			far += 1 if push.world.is_liquid(x, y) else 0
 	check(far >= 10, "вода отлетела: %d клеток" % far)
+
+
+func test_wave_from_above_splashes_pond() -> void:
+	var session: Session = _session(200, _spell([&"self", &"motion", &"wave"]))
+	session.body.x = 32.0 * CellWorld.CELL
+	session.body.y -= 3.0 * CellWorld.CELL
+	_cast(session, Vector2.DOWN)
+	var above: int = 0
+	for y: int in range(1, FLOOR_Y):
+		for x: int in range(1, 79):
+			above += 1 if session.world.is_liquid(x, y) else 0
+	check(above >= 20, "вода плеснула вверх: %d клеток" % above)
+	_wait(session, 400)
+	check_equal(session.world.count_of(&"water"), 200, "вода на месте")
+
+
+## Сменил заклинание, пока целишься: план сразу про новое.
+func test_choosing_spell_while_aiming_updates_plan() -> void:
+	var session: Session = _session(200, _spell([&"nearby_water", &"heat", &"projectile"]))
+	session.step(0.0, false, false, true, false, Vector2.UP)
+	check_equal(session.plan.from_mage, 0, "платит пруд")
+	session.choose(_spell([&"self", &"motion", &"wave"]))
+	check_equal(session.plan.essence, Rune.Essence.MOTION, "теперь движение")
+	check_equal(session.plan.from_world, 0, "теперь платит маг")
 
 
 func test_projectile_bounces() -> void:
@@ -197,6 +238,12 @@ func _wait(session: Session, ticks: int) -> void:
 
 func _cast(session: Session, aim: Vector2) -> void:
 	session.step(0.0, false, false, false, true, aim)
+
+
+func _make_still(world: CellWorld, area: Rect2i) -> void:
+	for y: int in range(area.position.y, area.end.y):
+		for x: int in range(area.position.x, area.end.x):
+			world.motion_store[y * world.width + x] = 0
 
 
 func _fill(world: CellWorld, area: Rect2i, id: StringName) -> void:

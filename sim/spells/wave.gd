@@ -9,7 +9,9 @@ const Rune: GDScript = preload("res://sim/spells/rune.gd")
 const HEAT_PER_CELL: int = 250 * MaterialSet.DEGREE
 const THROW_CELLS: int = 12
 
-## Клетки, которых коснётся волна, и сколько тепла получит каждая.
+## Все клетки, через которые пройдёт волна, от ближних к дальним.
+var fan: PackedInt32Array = []
+## Клетки, которым она что-то отдаст, и сколько тепла получит каждая.
 var cells: PackedInt32Array = []
 var amounts: PackedInt32Array = []
 var essence: Rune.Essence
@@ -25,9 +27,9 @@ func _init(
 	direction = aim.normalized()
 	essence = what
 	energy = carried
-	var fan: PackedInt32Array = _find_fan(world, form.reach(what), deg_to_rad(form.half_angle))
+	fan = _find_fan(world, form.reach(what), deg_to_rad(form.half_angle))
 	if essence == Rune.Essence.HEAT:
-		_share_heat(world, fan)
+		_share_heat(world)
 	else:
 		cells = fan
 
@@ -46,7 +48,7 @@ func execute(world: CellWorld) -> void:
 
 
 ## Сначала дерево, вода и лёд, потом воздух. Ближние раньше дальних.
-func _share_heat(world: CellWorld, fan: PackedInt32Array) -> void:
+func _share_heat(world: CellWorld) -> void:
 	var left: int = energy
 	for want_air: bool in [false, true]:
 		for i: int in fan:
@@ -71,10 +73,10 @@ func _find_fan(world: CellWorld, reach: float, half_angle: float) -> PackedInt32
 				and _is_visible(world, middle, offset, stone):
 			found.append(int(offset.length_squared()) << 20 | i)
 	found.sort()
-	var fan: PackedInt32Array = []
+	var ordered: PackedInt32Array = []
 	for packed: int in found:
-		fan.append(packed & 0xFFFFF)
-	return fan
+		ordered.append(packed & 0xFFFFF)
+	return ordered
 
 
 func _is_visible(world: CellWorld, middle: Vector2i, offset: Vector2, stone: int) -> bool:

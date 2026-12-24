@@ -25,6 +25,13 @@ func find_mistake() -> String:
 	return ""
 
 
+## Отдельная копия: руны в ней можно менять, не трогая исходное заклинание.
+func copy() -> Resource:
+	var twin: Resource = new()
+	twin.runes = runes.duplicate()
+	return twin
+
+
 func source() -> Rune:
 	return runes[0]
 
@@ -35,6 +42,11 @@ func essence() -> Rune.Essence:
 
 func form() -> Rune:
 	return runes[2]
+
+
+## Руна изменения или null.
+func change() -> Rune:
+	return runes[REQUIRED] if runes.size() > REQUIRED else null
 
 
 func bounces() -> int:

@@ -6,10 +6,12 @@ const MaterialSet: GDScript = preload("res://sim/material_set.gd")
 const PlayerSettings: GDScript = preload("res://sim/player_settings.gd")
 const Session: GDScript = preload("res://sim/session.gd")
 const Spell: GDScript = preload("res://sim/spells/spell.gd")
+const RuneBook: GDScript = preload("res://sim/spells/rune_book.gd")
 const RoomData: GDScript = preload("res://game/rooms/room_data.gd")
 const WorldView: GDScript = preload("res://game/rooms/world_view.gd")
 const PlayerView: GDScript = preload("res://game/player/player_view.gd")
 const SpellView: GDScript = preload("res://game/spells/spell_view.gd")
+const SpellEditor: GDScript = preload("res://game/spells/spell_editor.gd")
 const Hud: GDScript = preload("res://game/hud.gd")
 const MagicMouse: GDScript = preload("res://game/debug/magic_mouse.gd")
 ## Скорость времени, пока игрок целится, и как быстро она меняется.
@@ -19,15 +21,20 @@ const TIME_SCALE_CHANGE: float = 9.0
 @export var room: RoomData
 @export var materials: MaterialSet
 @export var player_settings: PlayerSettings
-@export var spell: Spell
+## С какими заклинаниями игрок начинает. Сами ресурсы не меняются, меняются их копии.
+@export var first_spells: Array[Spell]
+@export var rune_book: RuneBook
 
 @onready var _world_view: WorldView = $World
 @onready var _player_view: PlayerView = $Player
 @onready var _spell_view: SpellView = $Spells
+@onready var _spell_editor: SpellEditor = $SpellEditor
 @onready var _hud: Hud = $Hud
 @onready var _magic_mouse: MagicMouse = $MagicMouse
 
 var _session: Session
+var _spells: Array[Spell] = []
+var _chosen: int = 0
 ## Где герой был шаг назад: между шагами рисуем плавный переход.
 var _previous_feet: Vector2
 var _aiming: bool = false
@@ -37,11 +44,28 @@ var _aim: Vector2 = Vector2.RIGHT
 
 func _ready() -> void:
 	_player_view.setup(Vector2(player_settings.body_width, player_settings.body_height))
+	for spell: Spell in first_spells:
+		_spells.append(spell.copy())
+	_spell_editor.setup(_spells, rune_book, player_settings)
+	_spell_editor.opened.connect(_stop_aiming)
+	_spell_editor.slot_chosen.connect(_choose_spell)
+	_spell_editor.spells_changed.connect(_show_spells)
 	_restart()
+	_show_spells()
 
 
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var slot: int = SpellEditor.slot_of(event, _spells.size())
+	if event.is_action_pressed("spell_previous"):
+		slot = posmod(_chosen - 1, _spells.size())
+	elif event.is_action_pressed("spell_next"):
+		slot = (_chosen + 1) % _spells.size()
+	if slot >= 0:
+		_choose_spell(slot)
 
 
 func _physics_process(_delta: float) -> void:
@@ -74,14 +98,15 @@ func _process(delta: float) -> void:
 		Engine.time_scale, AIMING_TIME_SCALE if _aiming else 1.0, TIME_SCALE_CHANGE * real_delta)
 	_player_view.position = _previous_feet.lerp(_feet(), Engine.get_physics_interpolation_fraction())
 	_player_view.animate(
-		delta, _session.body.speed_x / player_settings.run_speed, _session.mage.share())
+		delta, _session.body.speed_x / player_settings.run_speed, _session.mage.share(),
+		_session.mage.stunned)
 	_hud.show_session(_session, real_delta)
 
 
 func _read_aim() -> void:
 	if Input.is_action_just_pressed("debug_toggle"):
 		_magic_mouse.visible = not _magic_mouse.visible
-	if _magic_mouse.visible or _session.mage.dead:
+	if _magic_mouse.visible or _session.mage.dead or _session.mage.stunned:
 		_aiming = false
 		return
 	var stick: Vector2 = Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
@@ -102,10 +127,29 @@ func _read_aim() -> void:
 		Engine.time_scale = 1.0
 
 
-## Комната и герой с самого начала.
+func _choose_spell(slot: int) -> void:
+	_chosen = slot
+	_spell_editor.remember_slot(slot)
+	_session.choose(_spells[slot])
+	_show_spells()
+
+
+func _show_spells() -> void:
+	_hud.show_spells(_spells, _chosen)
+
+
+## Экран сборки открылся посреди прицеливания: выстрела не будет.
+func _stop_aiming() -> void:
+	_aiming = false
+	_cast_requested = false
+	_session.plan = null
+	Engine.time_scale = 1.0
+
+
+## Комната и герой с самого начала. Собранные заклинания остаются.
 func _restart() -> void:
 	_session = Session.new(
-		room.build_world(materials), player_settings, spell, room.start_point())
+		room.build_world(materials), player_settings, _spells[_chosen], room.start_point())
 	_aiming = false
 	_cast_requested = false
 	_world_view.show_world(_session.world)
