@@ -1,0 +1,9 @@
+# Служебные файлы Godot, создаются заново сами
+.godot/
+*.translation
+
+# Готовые сборки
+build/
+
+# Личные настройки
+.claude/settings.local.json
