@@ -103,7 +103,7 @@ func _restart() -> void:
 
 func _build() -> void:
 	var shade: ColorRect = ColorRect.new()
-	shade.color = Color(0.035, 0.03, 0.06, 0.86)
+	shade.color = Color(0.035, 0.03, 0.06, 0.94)
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
 	var middle: CenterContainer = CenterContainer.new()
