@@ -1,4 +1,4 @@
-[gd_scene load_steps=19 format=3]
+[gd_scene load_steps=20 format=3]
 
 [ext_resource type="Script" path="res://game/main.gd" id="1"]
 [ext_resource type="Resource" path="res://game/rooms/first_room.tres" id="2"]
@@ -18,6 +18,7 @@
 [ext_resource type="Script" path="res://game/spells/spell_editor.gd" id="16"]
 [ext_resource type="Script" path="res://game/effects.gd" id="17"]
 [ext_resource type="Script" path="res://game/glow_view.gd" id="18"]
+[ext_resource type="Script" path="res://game/sounds/sound_view.gd" id="19"]
 
 [sub_resource type="ShaderMaterial" id="cells"]
 shader = ExtResource("7")
@@ -70,6 +71,10 @@ theme_override_font_sizes/font_size = 19
 
 [node name="Glow" type="Node2D" parent="."]
 script = ExtResource("18")
+
+[node name="Sounds" type="Node" parent="."]
+process_mode = 3
+script = ExtResource("19")
 
 [node name="Hud" type="CanvasLayer" parent="."]
 script = ExtResource("11")

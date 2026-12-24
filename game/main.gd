@@ -15,11 +15,17 @@ const SpellEditor: GDScript = preload("res://game/spells/spell_editor.gd")
 const Hud: GDScript = preload("res://game/hud.gd")
 const Effects: GDScript = preload("res://game/effects.gd")
 const GlowView: GDScript = preload("res://game/glow_view.gd")
+const SoundView: GDScript = preload("res://game/sounds/sound_view.gd")
 const RuneIcons: GDScript = preload("res://game/ui/rune_icons.gd")
 const MagicMouse: GDScript = preload("res://game/debug/magic_mouse.gd")
 ## Скорость времени, пока игрок целится, и как быстро она меняется.
 const AIMING_TIME_SCALE: float = 0.15
 const TIME_SCALE_CHANGE: float = 9.0
+## С этим параметром игра сама закрывается через секунду: так сборка проверяет запуск.
+const CHECK_ARGUMENT: String = "--check"
+## Движку нужно время, чтобы доиграть и отпустить звуки, иначе при выходе он пишет ошибку.
+const QUIET_BEFORE_QUIT: float = 0.15
+const SPLASH_SPEED: float = 90.0
 const LANTERN: Color = Color(1.0, 0.86, 0.68)
 const LANTERN_RADIUS: float = 230.0
 const LANTERN_STRENGTH: float = 1.1
@@ -36,6 +42,7 @@ const LANTERN_STRENGTH: float = 1.1
 @onready var _spell_view: SpellView = $Spells
 @onready var _effects: Effects = $Effects
 @onready var _glow: GlowView = $Glow
+@onready var _sounds: SoundView = $Sounds
 @onready var _spell_editor: SpellEditor = $SpellEditor
 @onready var _hud: Hud = $Hud
 @onready var _magic_mouse: MagicMouse = $MagicMouse
@@ -48,6 +55,7 @@ var _previous_feet: Vector2
 var _aiming: bool = false
 var _cast_requested: bool = false
 var _aim: Vector2 = Vector2.RIGHT
+var _was_wet: bool = false
 
 
 func _ready() -> void:
@@ -59,12 +67,29 @@ func _ready() -> void:
 	_spell_editor.spells_changed.connect(_show_spells)
 	_spell_editor.visibility_changed.connect(
 		func() -> void: _hud.visible = not _spell_editor.visible)
+	_spell_editor.sounded.connect(_sounds.play_interface)
 	_restart()
 	_show_spells()
+	get_tree().auto_accept_quit = false
+	if CHECK_ARGUMENT in OS.get_cmdline_user_args():
+		get_tree().create_timer(1.0).timeout.connect(_quit_softly)
 
 
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
+	get_tree().auto_accept_quit = true
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_quit_softly()
+
+
+func _quit_softly() -> void:
+	get_tree().paused = true
+	_sounds.fall_silent()
+	await get_tree().create_timer(QUIET_BEFORE_QUIT, true, false, true).timeout
+	get_tree().quit()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -75,6 +100,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		slot = (_chosen + 1) % _spells.size()
 	if slot >= 0:
 		_choose_spell(slot)
+		_sounds.play_interface(&"switch", 1.0 + slot * 0.12)
 		_hud.learn(&"switch")
 
 
@@ -93,6 +119,8 @@ func _physics_process(_delta: float) -> void:
 	_world_view.refresh()
 	_spell_view.after_step(_aim)
 	_effects.after_step()
+	_sounds.after_step()
+	_watch_splash()
 	if absf(_session.body.speed_x) > player_settings.run_speed * 0.8:
 		_hud.learn(&"run")
 	if _session.body.just_jumped:
@@ -119,8 +147,21 @@ func _process(delta: float) -> void:
 	var essence_color: Color = RuneIcons.color(_session.spell.runes[1])
 	_player_view.hold_spell(real_delta, _aim, _session.plan != null, essence_color)
 	_light_up()
+	_sounds.aiming = _session.plan != null
 	position = _effects.shake_offset(real_delta)
 	_hud.show_session(_session, real_delta)
+
+
+## Герой влетел в воду или выскочил из неё: брызги и звук тем сильнее, чем быстрее.
+func _watch_splash() -> void:
+	var share: float = _session.world.liquid_share(_session.body.x, _session.body.y,
+		player_settings.body_width, player_settings.body_height)
+	var wet: bool = share > (0.05 if _was_wet else 0.2)
+	if wet != _was_wet and absf(_session.body.speed_y) > SPLASH_SPEED:
+		var strength: float = clampf(absf(_session.body.speed_y) / player_settings.max_fall_speed, 0.3, 1.0)
+		_effects.splash(_feet(), strength)
+		_sounds.on_splash(_feet(), strength)
+	_was_wet = wet
 
 
 ## Всё, что светится: огонёк в руке, снаряды, удары.
@@ -174,6 +215,7 @@ func _show_spells() -> void:
 ## Экран сборки открылся посреди прицеливания: выстрела не будет.
 func _stop_aiming() -> void:
 	_hud.learn(&"editor")
+	_sounds.aiming = false
 	_aiming = false
 	_cast_requested = false
 	_session.plan = null
@@ -189,6 +231,8 @@ func _restart() -> void:
 	_world_view.show_world(_session.world)
 	_spell_view.setup(_session)
 	_effects.setup(_session)
+	_sounds.setup(_session)
+	_was_wet = false
 	_magic_mouse.setup(_session.world)
 	_previous_feet = _feet()
 	_player_view.on_respawned()

@@ -69,6 +69,13 @@ func after_step() -> void:
 		_sweep(wave)
 
 
+func splash(place: Vector2, strength: float) -> void:
+	for n: int in int(26 * strength):
+		_add(place + Vector2(_random.randf_range(-12.0, 12.0), -8.0),
+			Vector2(_random.randf_range(-90.0, 90.0), _random.randf_range(-210.0, -60.0) * strength),
+			DROP if n % 3 else SNOW, _random.randf_range(0.35, 0.8), 420.0)
+
+
 func shake(strength: float) -> void:
 	_shake = minf(LONGEST_SHAKE, maxf(_shake, strength))
 

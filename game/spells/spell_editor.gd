@@ -6,6 +6,8 @@ extends CanvasLayer
 signal opened
 signal slot_chosen(slot: int)
 signal spells_changed
+## Нужен звук: название и высота.
+signal sounded(title: StringName, pitch: float)
 
 const Rune: GDScript = preload("res://sim/spells/rune.gd")
 const RuneBook: GDScript = preload("res://sim/spells/rune_book.gd")
@@ -53,6 +55,7 @@ func setup(spells: Array[Spell], book: RuneBook, settings: PlayerSettings) -> vo
 
 func open(slot: int) -> void:
 	_slot = slot
+	sounded.emit(&"open", 1.0)
 	show()
 	get_tree().paused = true
 	opened.emit()
@@ -62,6 +65,7 @@ func open(slot: int) -> void:
 
 
 func close() -> void:
+	sounded.emit(&"close", 1.0)
 	hide()
 	get_tree().paused = false
 
@@ -104,6 +108,7 @@ func remember_slot(slot: int) -> void:
 
 func _choose_slot(slot: int) -> void:
 	_slot = slot
+	sounded.emit(&"switch", 1.0 + slot * 0.12)
 	slot_chosen.emit(slot)
 	_refresh()
 
@@ -113,6 +118,9 @@ func _choose_rune(rune: Rune) -> void:
 		_spells[_slot].remove_change()
 	else:
 		_spells[_slot].set_rune(rune)
+	# Каждый столбец звучит чуть выше прошлого: собранная фраза похожа на мелодию.
+	var place: int = Spell.REQUIRED if rune == null else Spell.ORDER.find(rune.kind)
+	sounded.emit(&"pick", pow(2.0, [0, 4, 7, 12][place] / 12.0))
 	spells_changed.emit()
 	_refresh()
 
@@ -228,7 +236,7 @@ func _build(book: RuneBook) -> void:
 	done.add_theme_font_size_override("font_size", 20)
 	done.pressed.connect(close)
 	bottom.add_child(done)
-	bottom.add_child(_make_label("Tab или Esc: в игру.   1, 2, 3: какое заклинание собираем", 16, FAINT))
+	bottom.add_child(_make_label("Tab или Esc: в игру.   1, 2, 3: какое заклинание собираем.   M: звук", 16, FAINT))
 
 
 func _make_card(rune: Rune, title: String, description: String) -> Button:

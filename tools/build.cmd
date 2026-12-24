@@ -32,7 +32,7 @@ if not exist "%EXE%" goto failed
 echo Проверяю, что собранная игра запускается...
 set "LOG=%BUILD%\check.log"
 if exist "%LOG%" del "%LOG%"
-start "" /wait "%EXE%" --headless --quit-after 60 --log-file "%LOG%"
+start "" /wait "%EXE%" --headless --quit-after 3000 --log-file "%LOG%" -- --check
 if %errorlevel% neq 0 goto failed
 if not exist "%LOG%" goto failed
 findstr /c:"ERROR" "%LOG%"
