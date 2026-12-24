@@ -1,22 +1,46 @@
-[gd_scene format=3]
+[gd_scene load_steps=6 format=3]
 
-[node name="Main" type="Control"]
-layout_mode = 3
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
+[ext_resource type="Script" path="res://game/main.gd" id="1"]
+[ext_resource type="Resource" path="res://game/rooms/first_room.tres" id="2"]
+[ext_resource type="Resource" path="res://game/player/player_settings.tres" id="3"]
+[ext_resource type="Script" path="res://game/rooms/room_view.gd" id="4"]
+[ext_resource type="Script" path="res://game/player/player_view.gd" id="5"]
 
-[node name="Title" type="Label" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_font_sizes/font_size = 40
-text = "Рунный долг
-Проект запущен"
-horizontal_alignment = 1
-vertical_alignment = 1
+[node name="Main" type="Node2D"]
+script = ExtResource("1")
+room = ExtResource("2")
+player_settings = ExtResource("3")
+
+[node name="Room" type="Node2D" parent="."]
+script = ExtResource("4")
+
+[node name="Player" type="Node2D" parent="."]
+script = ExtResource("5")
+
+[node name="Dust" type="CPUParticles2D" parent="Player"]
+emitting = false
+amount = 8
+lifetime = 0.35
+one_shot = true
+explosiveness = 1.0
+local_coords = false
+emission_shape = 3
+emission_rect_extents = Vector2(9, 1)
+direction = Vector2(0, -1)
+spread = 80.0
+gravity = Vector2(0, 160)
+initial_velocity_min = 25.0
+initial_velocity_max = 80.0
+scale_amount_min = 2.0
+scale_amount_max = 5.0
+color = Color(0.62, 0.65, 0.72, 0.8)
+
+[node name="Hint" type="Label" parent="."]
+offset_left = 24.0
+offset_top = 652.0
+offset_right = 1100.0
+offset_bottom = 700.0
+theme_override_colors/font_color = Color(0.88, 0.9, 0.95, 1)
+theme_override_font_sizes/font_size = 20
+text = "Бег: A и D или стрелки.   Прыжок: пробел, держи дольше, чтобы прыгнуть выше.   R: в начало
+Геймпад: левый стик, прыжок нижней кнопкой (A или крестик)"

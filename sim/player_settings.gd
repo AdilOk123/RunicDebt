@@ -1,0 +1,32 @@
+extends Resource
+## Числа, от которых зависит, как ощущается движение.
+## Расстояния в точках экрана (клетка 8 точек), время в секундах.
+
+@export_group("Размер")
+@export var body_width: float = 20.0
+@export var body_height: float = 44.0
+
+@export_group("Бег")
+@export var run_speed: float = 280.0
+## За сколько набирает полную скорость и за сколько останавливается.
+@export var ground_start_time: float = 0.08
+@export var ground_stop_time: float = 0.06
+@export var air_start_time: float = 0.13
+@export var air_stop_time: float = 0.22
+## На сколько клеток герой поднимается и спускается без прыжка.
+@export var step_cells: int = 1
+
+@export_group("Прыжок")
+@export var jump_height: float = 100.0
+@export var jump_rise_time: float = 0.36
+## Во сколько раз падение быстрее подъёма.
+@export var fall_gravity_scale: float = 1.55
+@export var max_fall_speed: float = 720.0
+## Если отпустить кнопку рано, скорость подъёма падает до этой доли.
+@export var short_jump_scale: float = 0.4
+## Ещё можно прыгнуть, хотя уже сошёл с края.
+@export var late_jump_time: float = 0.1
+## Нажал чуть раньше приземления, прыжок всё равно сработает.
+@export var early_jump_time: float = 0.12
+## Задел головой угол не глубже этого: герой сам обойдёт его.
+@export var corner_slide: float = 8.0
