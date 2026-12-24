@@ -3,6 +3,7 @@ extends Node2D
 ## Точка (0, 0) этого узла находится у ног героя, посередине.
 
 const BODY_COLOR: Color = Color(0.86, 0.88, 0.93)
+const FROZEN_COLOR: Color = Color(0.4, 0.72, 0.95)
 const EYE_COLOR: Color = Color(0.1, 0.11, 0.15)
 const EYE_SIZE: Vector2 = Vector2(4.0, 8.0)
 const JUMP_STRETCH: Vector2 = Vector2(0.78, 1.22)
@@ -20,6 +21,8 @@ var _shape: Vector2 = Vector2.ONE
 var _step_offset: float = 0.0
 var _facing: float = 1.0
 var _lean: float = 0.0
+## Сколько тепла осталось: замерзая, герой синеет.
+var _warmth: float = 1.0
 
 
 func setup(body_size: Vector2) -> void:
@@ -48,8 +51,9 @@ func on_respawned() -> void:
 	_step_offset = 0.0
 
 
-## run_share: скорость бега от -1 до 1.
-func animate(delta: float, run_share: float) -> void:
+## run_share: скорость бега от -1 до 1, warmth: доля тепла мага.
+func animate(delta: float, run_share: float, warmth: float) -> void:
+	_warmth = warmth
 	if absf(run_share) > 0.05:
 		_facing = signf(run_share)
 	_shape = _shape.lerp(Vector2.ONE, 1.0 - exp(-SHAPE_RECOVERY * delta))
@@ -61,7 +65,8 @@ func animate(delta: float, run_share: float) -> void:
 func _draw() -> void:
 	draw_set_transform_matrix(
 		Transform2D(Vector2(_shape.x, 0.0), Vector2(-_lean, _shape.y), Vector2(0.0, _step_offset)))
-	draw_rect(Rect2(Vector2(-_body_size.x * 0.5, -_body_size.y), _body_size), BODY_COLOR)
+	draw_rect(Rect2(Vector2(-_body_size.x * 0.5, -_body_size.y), _body_size),
+		FROZEN_COLOR.lerp(BODY_COLOR, smoothstep(0.0, 0.6, _warmth)))
 	var eye: Vector2 = Vector2(_facing * _body_size.x * 0.22, -_body_size.y * 0.78)
 	draw_rect(Rect2(eye - EYE_SIZE * 0.5, EYE_SIZE), EYE_COLOR)
 

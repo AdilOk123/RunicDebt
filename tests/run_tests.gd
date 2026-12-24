@@ -57,7 +57,7 @@ func _run_all() -> void:
 
 	print("")
 	if _failed == 0:
-		print("ТЕСТЫ ПРОЙДЕНЫ: %d" % _passed)
+		print("ТЕСТЫ ПРОЙДЕНЫ: %d (%.1f с)" % [_passed, Time.get_ticks_msec() / 1000.0])
 	else:
 		print("ТЕСТЫ НЕ ПРОЙДЕНЫ: ошибок %d, успешно %d" % [_failed, _passed])
 	quit(0 if _failed == 0 else 1)

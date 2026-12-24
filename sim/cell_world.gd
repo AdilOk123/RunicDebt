@@ -72,6 +72,40 @@ func is_solid(cell_x: int, cell_y: int) -> bool:
 	return materials.solid[material[cell_y * width + cell_x]] != 0
 
 
+func is_liquid(cell_x: int, cell_y: int) -> bool:
+	if cell_x < 0 or cell_y < 0 or cell_x >= width or cell_y >= height:
+		return false
+	return materials.motion[material[cell_y * width + cell_x]] == MaterialType.Motion.FALLS
+
+
+## Номера клеток в круге, края карты отсекаются.
+func cells_around(middle: Vector2i, radius: float) -> PackedInt32Array:
+	var found: PackedInt32Array = []
+	var reach: int = ceili(radius)
+	for y: int in range(maxi(0, middle.y - reach), mini(height, middle.y + reach + 1)):
+		for x: int in range(maxi(0, middle.x - reach), mini(width, middle.x + reach + 1)):
+			if Vector2(x - middle.x, y - middle.y).length() <= radius:
+				found.append(y * width + x)
+	return found
+
+
+## Раздаёт тепло поровну всем клеткам круга, до последней единицы.
+func add_energy(middle: Vector2i, radius: float, amount: int) -> void:
+	var cells: PackedInt32Array = cells_around(middle, radius)
+	for n: int in cells.size():
+		var portion: int = amount / (cells.size() - n)
+		heat[cells[n]] += portion
+		amount -= portion
+
+
+## Забирает тепло у клетки. Если она остыла до предела, меняет состояние сразу:
+## иначе соседи успеют её подогреть, и пруд замёрзнет дырами.
+func take_heat(i: int, amount: int) -> void:
+	heat[i] -= amount
+	if heat[i] <= materials.cold_at[material[i]]:
+		_change(i, materials.cold_into[material[i]])
+
+
 ## Свободен ли прямоугольник в точках экрана. Касание края столкновением не считается.
 func is_free(left: float, top: float, box_width: float, box_height: float) -> bool:
 	var cells: Rect2i = cells_under(left, top, box_width, box_height)

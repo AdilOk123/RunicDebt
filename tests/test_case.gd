@@ -14,6 +14,17 @@ func check(condition: bool, message: String) -> void:
 		failures.append(message)
 
 
+## Считает одно и то же для разных чисел одновременно, в отдельных потоках.
+## Внутри task нельзя вызывать check: результаты проверяем потом.
+func run_together(task: Callable, inputs: Array) -> Array:
+	var threads: Array[Thread] = []
+	for input: Variant in inputs:
+		var thread: Thread = Thread.new()
+		thread.start(task.bind(input))
+		threads.append(thread)
+	return threads.map(func(thread: Thread) -> Variant: return thread.wait_to_finish())
+
+
 ## Тип тоже должен совпадать: 1 и 1.0 считаются разными.
 func check_equal(actual: Variant, expected: Variant, message: String) -> void:
 	var same: bool = typeof(actual) == typeof(expected) and actual == expected

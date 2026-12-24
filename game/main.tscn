@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://game/main.gd" id="1"]
 [ext_resource type="Resource" path="res://game/rooms/first_room.tres" id="2"]
@@ -8,6 +8,9 @@
 [ext_resource type="Resource" path="res://game/materials/materials.tres" id="6"]
 [ext_resource type="Shader" path="res://game/rooms/cells.gdshader" id="7"]
 [ext_resource type="Script" path="res://game/debug/magic_mouse.gd" id="8"]
+[ext_resource type="Resource" path="res://game/spells/first_spell.tres" id="9"]
+[ext_resource type="Script" path="res://game/spells/spell_view.gd" id="10"]
+[ext_resource type="Script" path="res://game/hud.gd" id="11"]
 
 [sub_resource type="ShaderMaterial" id="cells"]
 shader = ExtResource("7")
@@ -17,6 +20,7 @@ script = ExtResource("1")
 room = ExtResource("2")
 materials = ExtResource("6")
 player_settings = ExtResource("3")
+spell = ExtResource("9")
 
 [node name="World" type="Node2D" parent="."]
 texture_filter = 1
@@ -44,19 +48,71 @@ scale_amount_min = 2.0
 scale_amount_max = 5.0
 color = Color(0.62, 0.65, 0.72, 0.8)
 
-[node name="Hint" type="Label" parent="."]
-offset_left = 24.0
-offset_top = 22.0
-offset_right = 1250.0
-offset_bottom = 90.0
-theme_override_colors/font_color = Color(0.88, 0.9, 0.95, 1)
+[node name="Spells" type="Node2D" parent="."]
+script = ExtResource("10")
+
+[node name="Price" type="Label" parent="Spells"]
+visible = false
 theme_override_constants/outline_size = 6
 theme_override_colors/font_outline_color = Color(0.07, 0.08, 0.11, 1)
+theme_override_font_sizes/font_size = 19
+
+[node name="Hud" type="CanvasLayer" parent="."]
+script = ExtResource("11")
+
+[node name="Warmth" type="ColorRect" parent="Hud"]
+offset_left = 150.0
+offset_top = 26.0
+offset_right = 370.0
+offset_bottom = 44.0
+color = Color(0.2, 0.22, 0.28, 1)
+
+[node name="Fill" type="ColorRect" parent="Hud/Warmth"]
+offset_right = 220.0
+offset_bottom = 18.0
+color = Color(1, 0.62, 0.2, 1)
+
+[node name="Debt" type="ColorRect" parent="Hud/Warmth"]
+visible = false
+offset_right = 10.0
+offset_bottom = 18.0
+color = Color(1, 0.2, 0.2, 1)
+
+[node name="WarmthTitle" type="Label" parent="Hud"]
+offset_left = 24.0
+offset_top = 21.0
+offset_right = 150.0
+offset_bottom = 48.0
 theme_override_font_sizes/font_size = 18
-text = "Бег: A и D.   Прыжок: пробел, в воде тоже.   R: всё сначала
-Волшебная мышь для проверки: левая кнопка греет, правая морозит.   1: лить воду, 2: ставить дерево"
+text = "Твоё тепло"
+
+[node name="Hint" type="Label" parent="Hud"]
+offset_left = 24.0
+offset_top = 50.0
+offset_right = 1250.0
+offset_bottom = 110.0
+theme_override_colors/font_color = Color(0.7, 0.73, 0.8, 1)
+theme_override_constants/outline_size = 6
+theme_override_colors/font_outline_color = Color(0.07, 0.08, 0.11, 1)
+theme_override_font_sizes/font_size = 16
+text = "Держи левую кнопку мыши, чтобы прицелиться, отпусти, чтобы выстрелить. Правая: передумать
+Бег: A и D.   Прыжок: пробел.   R: всё сначала"
+
+[node name="Death" type="Label" parent="Hud"]
+visible = false
+offset_top = 270.0
+offset_right = 1280.0
+offset_bottom = 400.0
+theme_override_colors/font_color = Color(0.7, 0.92, 1, 1)
+theme_override_constants/outline_size = 12
+theme_override_colors/font_outline_color = Color(0.07, 0.08, 0.11, 1)
+theme_override_font_sizes/font_size = 38
+text = "Ты замёрз: магия забрала твоё тепло
+R или прыжок: начать заново"
+horizontal_alignment = 1
 
 [node name="MagicMouse" type="Node2D" parent="."]
+visible = false
 script = ExtResource("8")
 
 [node name="Label" type="Label" parent="MagicMouse"]

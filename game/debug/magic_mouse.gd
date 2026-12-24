@@ -1,5 +1,6 @@
 extends Node2D
 ## Временный инструмент для проверки мира, пока нет заклинаний.
+## Включается и выключается клавишей F1.
 ## Левая кнопка греет, правая морозит, 1 льёт воду, 2 ставит дерево.
 ## Закон долга не соблюдает: берёт тепло и вещество из ниоткуда.
 
@@ -21,6 +22,8 @@ func setup(world: CellWorld) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not visible:
+		return
 	_cell = Vector2i((get_global_mouse_position() / CellWorld.CELL).floor())
 	var heating: float = Input.get_axis("debug_cool", "debug_heat")
 	for y: int in range(_cell.y - RADIUS_CELLS, _cell.y + RADIUS_CELLS + 1):

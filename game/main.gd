@@ -1,27 +1,38 @@
 extends Node2D
-## Главная сцена: читает кнопки, двигает героя, показывает комнату.
+## Главная сцена: читает кнопки, делает шаги игры, показывает результат.
 
 const CellWorld: GDScript = preload("res://sim/cell_world.gd")
 const MaterialSet: GDScript = preload("res://sim/material_set.gd")
-const PlayerBody: GDScript = preload("res://sim/player_body.gd")
 const PlayerSettings: GDScript = preload("res://sim/player_settings.gd")
+const Session: GDScript = preload("res://sim/session.gd")
+const Spell: GDScript = preload("res://sim/spells/spell.gd")
 const RoomData: GDScript = preload("res://game/rooms/room_data.gd")
 const WorldView: GDScript = preload("res://game/rooms/world_view.gd")
 const PlayerView: GDScript = preload("res://game/player/player_view.gd")
+const SpellView: GDScript = preload("res://game/spells/spell_view.gd")
+const Hud: GDScript = preload("res://game/hud.gd")
 const MagicMouse: GDScript = preload("res://game/debug/magic_mouse.gd")
+## Скорость времени, пока игрок целится, и как быстро она меняется.
+const AIMING_TIME_SCALE: float = 0.15
+const TIME_SCALE_CHANGE: float = 9.0
 
 @export var room: RoomData
 @export var materials: MaterialSet
 @export var player_settings: PlayerSettings
+@export var spell: Spell
 
 @onready var _world_view: WorldView = $World
-@onready var _magic_mouse: MagicMouse = $MagicMouse
 @onready var _player_view: PlayerView = $Player
+@onready var _spell_view: SpellView = $Spells
+@onready var _hud: Hud = $Hud
+@onready var _magic_mouse: MagicMouse = $MagicMouse
 
-var _world: CellWorld
-var _body: PlayerBody
+var _session: Session
 ## Где герой был шаг назад: между шагами рисуем плавный переход.
 var _previous_feet: Vector2
+var _aiming: bool = false
+var _cast_requested: bool = false
+var _aim: Vector2 = Vector2.RIGHT
 
 
 func _ready() -> void:
@@ -29,44 +40,81 @@ func _ready() -> void:
 	_restart()
 
 
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+
+
 func _physics_process(_delta: float) -> void:
-	if Input.is_action_just_pressed("restart"):
+	var jump_pressed: bool = Input.is_action_just_pressed("jump")
+	if Input.is_action_just_pressed("restart") or _session.mage.dead and jump_pressed:
 		_restart()
 		return
-	_world.keep_open = CellWorld.cells_under(
-		_body.x, _body.y, player_settings.body_width, player_settings.body_height)
-	_world.step()
-	_world_view.refresh()
 	_previous_feet = _feet()
-	_body.step(
-		Input.get_axis("move_left", "move_right"),
-		Input.is_action_just_pressed("jump"), Input.is_action_pressed("jump"))
-	if _body.just_jumped:
+	_session.step(
+		Input.get_axis("move_left", "move_right"), jump_pressed, Input.is_action_pressed("jump"),
+		_aiming, _cast_requested, _aim)
+	_cast_requested = false
+	_world_view.refresh()
+	_spell_view.after_step(_aim)
+	if _session.body.just_jumped:
 		_player_view.on_jumped()
-	if _body.landing_speed > 0.0:
-		_player_view.on_landed(_body.landing_speed)
-	if _body.step_shift != 0.0:
+	if _session.body.landing_speed > 0.0:
+		_player_view.on_landed(_session.body.landing_speed)
+	if _session.body.step_shift != 0.0:
 		# Плавность подъёма целиком на рисунке, поэтому прошлую точку тоже сдвигаем.
-		_previous_feet.y += _body.step_shift
-		_player_view.on_stepped(_body.step_shift)
+		_previous_feet.y += _session.body.step_shift
+		_player_view.on_stepped(_session.body.step_shift)
 
 
 func _process(delta: float) -> void:
+	_read_aim()
+	# Прицел читаем каждый кадр: при замедлении шаги игры идут редко.
+	var real_delta: float = delta / Engine.time_scale
+	Engine.time_scale = move_toward(
+		Engine.time_scale, AIMING_TIME_SCALE if _aiming else 1.0, TIME_SCALE_CHANGE * real_delta)
 	_player_view.position = _previous_feet.lerp(_feet(), Engine.get_physics_interpolation_fraction())
-	_player_view.animate(delta, _body.speed_x / player_settings.run_speed)
+	_player_view.animate(
+		delta, _session.body.speed_x / player_settings.run_speed, _session.mage.share())
+	_hud.show_session(_session, real_delta)
+
+
+func _read_aim() -> void:
+	if Input.is_action_just_pressed("debug_toggle"):
+		_magic_mouse.visible = not _magic_mouse.visible
+	if _magic_mouse.visible or _session.mage.dead:
+		_aiming = false
+		return
+	var stick: Vector2 = Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
+	if stick != Vector2.ZERO:
+		_aim = stick.normalized()
+	elif Input.get_last_mouse_velocity() != Vector2.ZERO or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		var to_mouse: Vector2 = get_global_mouse_position() - _session.center()
+		if to_mouse.length() > 1.0:
+			_aim = to_mouse.normalized()
+	if Input.is_action_just_pressed("cast"):
+		_aiming = true
+	if Input.is_action_just_pressed("cancel_cast"):
+		_aiming = false
+	if Input.is_action_just_released("cast") and _aiming:
+		_aiming = false
+		_cast_requested = true
+		# Сразу возвращаем время, чтобы выстрел не запаздывал.
+		Engine.time_scale = 1.0
 
 
 ## Комната и герой с самого начала.
 func _restart() -> void:
-	_world = room.build_world(materials)
-	_world_view.show_world(_world)
-	_magic_mouse.setup(_world)
-	var start: Vector2 = room.start_point()
-	_body = PlayerBody.new(_world, player_settings, start.x, start.y - player_settings.body_height)
+	_session = Session.new(
+		room.build_world(materials), player_settings, spell, room.start_point())
+	_aiming = false
+	_cast_requested = false
+	_world_view.show_world(_session.world)
+	_spell_view.setup(_session)
+	_magic_mouse.setup(_session.world)
 	_previous_feet = _feet()
 	_player_view.on_respawned()
 
 
 func _feet() -> Vector2:
-	return Vector2(
-		_body.x + player_settings.body_width * 0.5, _body.y + player_settings.body_height)
+	return Vector2(_session.body.x + player_settings.body_width * 0.5,
+		_session.body.y + player_settings.body_height)

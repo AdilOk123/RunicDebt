@@ -13,6 +13,8 @@ var y: float
 var speed_x: float = 0.0
 var speed_y: float = 0.0
 var on_floor: bool = false
+## Замёрзший маг бежит медленнее, 1 означает обычную скорость.
+var run_scale: float = 1.0
 
 ## Что случилось за последний шаг, для анимации и звука.
 var just_jumped: bool = false
@@ -59,7 +61,7 @@ func step(move: float, jump_pressed: bool, jump_held: bool) -> void:
 
 
 func _update_run(move: float) -> void:
-	var target: float = move * _settings.run_speed * lerpf(1.0, _settings.water_run_scale, _in_water)
+	var target: float = move * _settings.run_speed * run_scale * lerpf(1.0, _settings.water_run_scale, _in_water)
 	var speeding_up: bool = move != 0.0 and absf(target) >= absf(speed_x) or target * speed_x < 0.0
 	var time: float
 	if on_floor:

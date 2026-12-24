@@ -1,0 +1,11 @@
+[gd_resource type="Resource" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://sim/spells/spell.gd" id="1"]
+[ext_resource type="Script" path="res://sim/spells/rune.gd" id="2"]
+[ext_resource type="Resource" path="res://game/spells/rune_nearby_water.tres" id="3"]
+[ext_resource type="Resource" path="res://game/spells/rune_heat.tres" id="4"]
+[ext_resource type="Resource" path="res://game/spells/rune_projectile.tres" id="5"]
+
+[resource]
+script = ExtResource("1")
+runes = Array[ExtResource("2")]([ExtResource("3"), ExtResource("4"), ExtResource("5")])

@@ -116,12 +116,17 @@ func test_stands_on_ice() -> void:
 ## Случайные кнопки в настоящей комнате: не застревает в стенах, путь повторяется.
 func test_random_input_in_real_room() -> void:
 	var room: RoomData = load("res://game/rooms/first_room.tres")
-	for run_seed: int in 5:
-		var first: Vector3 = _random_run(room, run_seed)
-		check(first == _random_run(room, run_seed), "путь не повторился, сид %d" % run_seed)
+	MATERIALS.prepare(CellWorld.STEPS_PER_SECOND / 2)
+	# Каждый сид по два раза, чтобы сравнить.
+	var results: Array = run_together(_random_run.bind(room), [0, 0, 1, 1, 2, 2, 3, 3, 4, 4])
+	for n: int in range(0, results.size(), 2):
+		var run_seed: int = n / 2
+		check_equal(results[n][1], 0, "шагов внутри стены, сид %d" % run_seed)
+		check(results[n] == results[n + 1], "путь не повторился, сид %d" % run_seed)
 
 
-func _random_run(room: RoomData, run_seed: int) -> Vector3:
+## Где оказался герой и сколько шагов провёл внутри стены.
+func _random_run(run_seed: int, room: RoomData) -> Array:
 	var random: RandomNumberGenerator = RandomNumberGenerator.new()
 	random.seed = run_seed
 	var map: CellWorld = room.build_world(MATERIALS)
@@ -143,8 +148,7 @@ func _random_run(room: RoomData, run_seed: int) -> Vector3:
 		body.step(move, pressed, held)
 		if not map.is_free(body.x, body.y, _settings.body_width, _settings.body_height):
 			stuck_ticks += 1
-	check_equal(stuck_ticks, 0, "шагов внутри стены, сид %d" % run_seed)
-	return Vector3(body.x, body.y, body.speed_y)
+	return [Vector3(body.x, body.y, body.speed_y), stuck_ticks]
 
 
 ## Греет или морозит случайное место, чтобы лёд, вода и огонь менялись вокруг героя.

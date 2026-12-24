@@ -39,3 +39,14 @@ extends Resource
 @export var water_jump_scale: float = 0.7
 @export var water_gravity_scale: float = 0.45
 @export var water_fall_speed: float = 140.0
+
+@export_group("Тепло мага")
+## 1 = нагреть одну клетку на градус. Заклинание «снаряд» стоит 4500.
+@export var max_warmth: float = 5000.0
+## Сколько тепла маг набирает в секунду при 20 градусах вокруг.
+@export var warm_up_per_second: float = 200.0
+## Из какого круга он его берёт, в клетках.
+@export var warm_up_cells: float = 4.0
+## Ниже этой доли тепла маг начинает замедляться, вплоть до frozen_run_scale.
+@export var frozen_below: float = 0.4
+@export var frozen_run_scale: float = 0.6
