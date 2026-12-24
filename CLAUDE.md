@@ -191,9 +191,9 @@ docs/       STATUS, HISTORY, SETUP, DECISIONS, IDEAS, GDD, PLAYTESTS, ART
 **Команды:** заполни на этапе 0, когда они заработают.
 ```
 запуск игры: & "$env:USERPROFILE\Tools\Godot\Godot_v4.8-stable_win64_console.exe" --path .
-тесты:
+тесты: .\tools\test.cmd
 замер скорости:
-сборка для игроков:
+сборка для игроков: .\tools\build.cmd
 ```
 
 ## 6. Когда задача готова
