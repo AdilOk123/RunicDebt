@@ -3,6 +3,8 @@ extends "res://tests/test_case.gd"
 
 const Rune: GDScript = preload("res://sim/spells/rune.gd")
 const Spell: GDScript = preload("res://sim/spells/spell.gd")
+const RuneBook: GDScript = preload("res://sim/spells/rune_book.gd")
+const RuneIcons: GDScript = preload("res://game/ui/rune_icons.gd")
 const Main: GDScript = preload("res://game/main.gd")
 const SpellEditor: GDScript = preload("res://game/spells/spell_editor.gd")
 
@@ -59,6 +61,27 @@ func test_keys_choose_spells_around() -> void:
 	await _press("spell_2")
 	check(_main._session.spell == _main._spells[1], "в руке второе")
 	await _finish()
+
+
+func test_hints_and_hud_follow_player() -> void:
+	await _start()
+	await _press("spell_2")
+	check(_main._hud._done.has(&"switch"), "сменил заклинание, подсказка больше не нужна")
+	check(not _main._hud._done.has(&"editor"), "экран сборки ещё не открывал")
+	await _press("spell_editor")
+	check(not _main._hud.visible, "полоски не мешают экрану сборки")
+	await _press("spell_editor")
+	check(_main._hud.visible, "полоски вернулись")
+	check(_main._hud._done.has(&"editor"), "экран сборки уже знает")
+	await _finish()
+
+
+## Каждой руне из книги нужен свой значок, иначе на экране будет знак вопроса.
+func test_every_rune_has_icon() -> void:
+	var book: RuneBook = load("res://game/spells/rune_book.tres")
+	for rune: Rune in book.runes:
+		check(RuneIcons.DRAWINGS.has(rune.id), "нет значка: " + rune.title)
+		check_equal(RuneIcons.icon(rune).get_size(), Vector2(11.0, 11.0), "размер: " + rune.title)
 
 
 func _start() -> void:

@@ -21,6 +21,8 @@ const NAME: Dictionary[Rune.Essence, String] = {
 const NAME_PART: Dictionary[Rune.Essence, String] = {
 	Rune.Essence.HEAT: "тепла", Rune.Essence.MOTION: "движения"}
 const DEBT: Color = Color(1.0, 0.25, 0.25)
+const WorldView: GDScript = preload("res://game/rooms/world_view.gd")
+const GlowView: GDScript = preload("res://game/glow_view.gd")
 const BAR_SIZE: Vector2 = Vector2(90.0, 10.0)
 const BAR_LIFT: float = 62.0
 const FLOW_DOTS: int = 36
@@ -74,6 +76,34 @@ func after_step(aim: Vector2) -> void:
 		_trails[projectile] = trail
 
 
+## Снаряды, удары и волны освещают комнату вокруг.
+func light_up(world_view: WorldView, glow: GlowView) -> void:
+	for projectile: Projectile in _session.projectiles:
+		var place: Vector2 = _place_of(projectile)
+		var color: Color = GIVEN[projectile.essence]
+		world_view.add_light(place, 210.0, color, 1.6)
+		glow.add(place, 46.0, Color(color, 0.8))
+	for projectile: Projectile in _bursts:
+		var fade: float = 1.0 - _bursts[projectile] / BURST_TIME
+		var color: Color = GIVEN[projectile.essence]
+		world_view.add_light(projectile.position, 330.0, color, 2.6 * fade)
+		glow.add(projectile.position, 100.0, Color(color, fade))
+	for wave: Wave in _waves:
+		var share: float = _waves[wave] / BURST_TIME
+		var place: Vector2 = wave.origin + wave.direction * 90.0 * sqrt(share)
+		world_view.add_light(place, 260.0, GIVEN[wave.essence], 2.2 * (1.0 - share))
+		glow.add(place, 80.0, Color(GIVEN[wave.essence], 0.6 * (1.0 - share)))
+
+
+## Снаряд между шагами игры движется плавно, иначе при замедлении он скачет.
+func _place_of(projectile: Projectile) -> Vector2:
+	var trail: PackedVector2Array = _trails.get(projectile, PackedVector2Array())
+	if trail.size() < 2:
+		return projectile.position
+	return trail[trail.size() - 2].lerp(
+		trail[trail.size() - 1], Engine.get_physics_interpolation_fraction())
+
+
 func _process(delta: float) -> void:
 	# Мигание подсказок не должно замедляться вместе с игрой.
 	_time += delta / maxf(Engine.time_scale, 0.01)
@@ -100,13 +130,14 @@ func _draw() -> void:
 		_draw_wave(wave, _waves[wave] / BURST_TIME)
 	for projectile: Projectile in _trails:
 		var trail: PackedVector2Array = _trails[projectile]
-		for n: int in trail.size():
+		for n: int in trail.size() - 1:
 			var share: float = float(n + 1) / trail.size()
 			draw_circle(trail[n], lerpf(2.0, 7.0, share),
 				Color(GIVEN[projectile.essence], share * 0.45))
 	for projectile: Projectile in _session.projectiles:
-		_draw_mark(projectile.position, 10.0, projectile.essence, GIVEN[projectile.essence])
-		_draw_mark(projectile.position, 6.0, projectile.essence, CORE[projectile.essence])
+		var place: Vector2 = _place_of(projectile)
+		_draw_mark(place, 9.0, projectile.essence, GIVEN[projectile.essence])
+		_draw_mark(place, 5.0, projectile.essence, CORE[projectile.essence])
 	for projectile: Projectile in _bursts:
 		var share: float = _bursts[projectile] / BURST_TIME
 		draw_arc(projectile.position,

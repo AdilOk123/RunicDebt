@@ -13,10 +13,16 @@ const PlayerView: GDScript = preload("res://game/player/player_view.gd")
 const SpellView: GDScript = preload("res://game/spells/spell_view.gd")
 const SpellEditor: GDScript = preload("res://game/spells/spell_editor.gd")
 const Hud: GDScript = preload("res://game/hud.gd")
+const Effects: GDScript = preload("res://game/effects.gd")
+const GlowView: GDScript = preload("res://game/glow_view.gd")
+const RuneIcons: GDScript = preload("res://game/ui/rune_icons.gd")
 const MagicMouse: GDScript = preload("res://game/debug/magic_mouse.gd")
 ## Скорость времени, пока игрок целится, и как быстро она меняется.
 const AIMING_TIME_SCALE: float = 0.15
 const TIME_SCALE_CHANGE: float = 9.0
+const LANTERN: Color = Color(1.0, 0.86, 0.68)
+const LANTERN_RADIUS: float = 230.0
+const LANTERN_STRENGTH: float = 1.1
 
 @export var room: RoomData
 @export var materials: MaterialSet
@@ -28,6 +34,8 @@ const TIME_SCALE_CHANGE: float = 9.0
 @onready var _world_view: WorldView = $World
 @onready var _player_view: PlayerView = $Player
 @onready var _spell_view: SpellView = $Spells
+@onready var _effects: Effects = $Effects
+@onready var _glow: GlowView = $Glow
 @onready var _spell_editor: SpellEditor = $SpellEditor
 @onready var _hud: Hud = $Hud
 @onready var _magic_mouse: MagicMouse = $MagicMouse
@@ -43,13 +51,14 @@ var _aim: Vector2 = Vector2.RIGHT
 
 
 func _ready() -> void:
-	_player_view.setup(Vector2(player_settings.body_width, player_settings.body_height))
 	for spell: Spell in first_spells:
 		_spells.append(spell.copy())
 	_spell_editor.setup(_spells, rune_book, player_settings)
 	_spell_editor.opened.connect(_stop_aiming)
 	_spell_editor.slot_chosen.connect(_choose_spell)
 	_spell_editor.spells_changed.connect(_show_spells)
+	_spell_editor.visibility_changed.connect(
+		func() -> void: _hud.visible = not _spell_editor.visible)
 	_restart()
 	_show_spells()
 
@@ -66,6 +75,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		slot = (_chosen + 1) % _spells.size()
 	if slot >= 0:
 		_choose_spell(slot)
+		_hud.learn(&"switch")
 
 
 func _physics_process(_delta: float) -> void:
@@ -74,14 +84,20 @@ func _physics_process(_delta: float) -> void:
 		_restart()
 		return
 	_previous_feet = _feet()
+	if _cast_requested:
+		_hud.learn(&"cast")
 	_session.step(
 		Input.get_axis("move_left", "move_right"), jump_pressed, Input.is_action_pressed("jump"),
 		_aiming, _cast_requested, _aim)
 	_cast_requested = false
 	_world_view.refresh()
 	_spell_view.after_step(_aim)
+	_effects.after_step()
+	if absf(_session.body.speed_x) > player_settings.run_speed * 0.8:
+		_hud.learn(&"run")
 	if _session.body.just_jumped:
 		_player_view.on_jumped()
+		_hud.learn(&"jump")
 	if _session.body.landing_speed > 0.0:
 		_player_view.on_landed(_session.body.landing_speed)
 	if _session.body.step_shift != 0.0:
@@ -99,8 +115,25 @@ func _process(delta: float) -> void:
 	_player_view.position = _previous_feet.lerp(_feet(), Engine.get_physics_interpolation_fraction())
 	_player_view.animate(
 		delta, _session.body.speed_x / player_settings.run_speed, _session.mage.share(),
-		_session.mage.stunned)
+		_session.mage.stunned, _session.body.on_floor)
+	var essence_color: Color = RuneIcons.color(_session.spell.runes[1])
+	_player_view.hold_spell(real_delta, _aim, _session.plan != null, essence_color)
+	_light_up()
+	position = _effects.shake_offset(real_delta)
 	_hud.show_session(_session, real_delta)
+
+
+## Всё, что светится: огонёк в руке, снаряды, удары.
+func _light_up() -> void:
+	var hand: Vector2 = _player_view.hand_place()
+	var color: Color = _player_view.hand_color()
+	_glow.start_frame()
+	if not _session.mage.dead:
+		_world_view.add_light(hand, LANTERN_RADIUS, LANTERN.lerp(color, 0.3), LANTERN_STRENGTH)
+		_glow.add(hand, 26.0, Color(color, 0.75))
+		_glow.add(hand, 7.0, Color.WHITE)
+	_spell_view.light_up(_world_view, _glow)
+	_world_view.show_lights()
 
 
 func _read_aim() -> void:
@@ -113,7 +146,7 @@ func _read_aim() -> void:
 	if stick != Vector2.ZERO:
 		_aim = stick.normalized()
 	elif Input.get_last_mouse_velocity() != Vector2.ZERO or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-		var to_mouse: Vector2 = get_global_mouse_position() - _session.center()
+		var to_mouse: Vector2 = get_local_mouse_position() - _session.center()
 		if to_mouse.length() > 1.0:
 			_aim = to_mouse.normalized()
 	if Input.is_action_just_pressed("cast"):
@@ -140,6 +173,7 @@ func _show_spells() -> void:
 
 ## Экран сборки открылся посреди прицеливания: выстрела не будет.
 func _stop_aiming() -> void:
+	_hud.learn(&"editor")
 	_aiming = false
 	_cast_requested = false
 	_session.plan = null
@@ -154,6 +188,7 @@ func _restart() -> void:
 	_cast_requested = false
 	_world_view.show_world(_session.world)
 	_spell_view.setup(_session)
+	_effects.setup(_session)
 	_magic_mouse.setup(_session.world)
 	_previous_feet = _feet()
 	_player_view.on_respawned()
