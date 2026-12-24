@@ -31,7 +31,7 @@
 
 ## Что нужно знать дальше
 
-- GitHub: `gh` установлена, владелец ещё не вошёл. После входа создать закрытый репозиторий `RunicDebt` и залить `main`.
+- GitHub: закрытый репозиторий `AdilOk123/RunicDebt`, ветка `main`. После каждого сохранения в Git отправлять туда командой `git push`.
 - Движение: логика `sim/player_body.gd`, числа `game/player/player_settings.tres` (пояснения в `sim/player_settings.gd`), комната буквами `game/rooms/first_room.tres`.
 - Мир: `sim/cell_world.gd`, материалы `game/materials/materials.tres` (пояснения в `sim/material_type.gd`), картинка `game/rooms/cells.gdshader`.
 - Магия: `sim/session.gd` (вся игра без картинки), `sim/spells/`, `sim/mage.gd`, картинка `game/spells/spell_view.gd`, руны `game/spells/rune_*.tres`. Путь: `Spell.find_mistake()` → `SpellPlan.make()` → `take_energy()` → `Projectile`.
