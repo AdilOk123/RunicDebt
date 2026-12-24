@@ -66,15 +66,18 @@ func test_water_becomes_level_and_calm() -> void:
 	check(world.material == before, "спокойная вода не должна дрожать")
 
 
-func test_leveling_does_not_carry_heat_far() -> void:
-	var world: CellWorld = CellWorld.new(60, 12, MATERIALS)
-	_fill(world, Rect2i(1, 9, 58, 2), &"water")
-	_fill(world, Rect2i(1, 8, 50, 1), &"water")
-	for x: int in range(52, 59):
-		world.heat[8 * 60 + x] = MaterialSet.to_units(500)
-	_steps(world, 60)
-	for x: int in range(1, 30):
-		check(world.degrees_at(x, 8) < 25.0, "жар перенёсся в столбец %d" % x)
+## Жар едет с воздухом не быстрее клетки за шаг, в какую бы сторону ни текла вода.
+func test_hot_air_does_not_jump_across_pond() -> void:
+	for hot_x: int in [1, 30, 58]:
+		var world: CellWorld = CellWorld.new(60, 12, MATERIALS)
+		_fill(world, Rect2i(1, 7, 58, 4), &"water")
+		world.put(hot_x, 8, CellWorld.EMPTY)
+		world.heat[8 * 60 + hot_x] = MaterialSet.to_units(1000)
+		_steps(world, 6)
+		for x: int in range(1, 59):
+			if absi(x - hot_x) > 6:
+				for y: int in range(5, 11):
+					check(world.degrees_at(x, y) < 25.0, "жар из %d попал в %d, %d" % [hot_x, x, y])
 
 
 func test_steam_rises_through_water() -> void:

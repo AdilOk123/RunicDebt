@@ -216,11 +216,11 @@ func _flow(i: int, ahead: int, side: int, mark: int) -> void:
 		var reach: int = SPREAD_CELLS
 		if not pushed and (i + tick / 2) % LEVELING_EVERY == 0:
 			reach = LEVELING_CELLS
-		var target: int = _find_way(i, kind, ahead, side, pushed, reach)
+		var target: int = _find_way(i, kind, ahead, side, pushed, reach, mark)
 		if target == i:
-			target = _find_way(i, kind, ahead, -side, pushed, reach)
-		if absi(target - i) > SPREAD_CELLS:
-			# Издалека вода не должна приносить чужой жар: тепло остаётся на месте.
+			target = _find_way(i, kind, ahead, -side, pushed, reach, mark)
+		if absi(target - i) > 1:
+			# Перескок через несколько клеток не должен переносить жар: тепло остаётся на месте.
 			material[i] = EMPTY
 			material[target] = kind
 			_moved[target] = mark
@@ -228,11 +228,15 @@ func _flow(i: int, ahead: int, side: int, mark: int) -> void:
 			_swap(i, target, mark)
 
 
-func _find_way(i: int, kind: int, ahead: int, side: int, pushed: bool, reach: int) -> int:
+## Воздух, уже вытесненный на этом шаге, второй раз не трогаем: иначе пузырёк жара
+## проезжает весь пруд за один шаг, меняясь местами с каждой клеткой воды по очереди.
+func _find_way(
+	i: int, kind: int, ahead: int, side: int, pushed: bool, reach: int, mark: int
+) -> int:
 	var reached: int = i
 	for distance: int in range(1, reach + 1):
 		var next: int = i + side * distance
-		if material[next] != EMPTY:
+		if material[next] != EMPTY or _moved[next] == mark:
 			break
 		reached = next
 		if _can_enter(kind, material[next + ahead], ahead):
