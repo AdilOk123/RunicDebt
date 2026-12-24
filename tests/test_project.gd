@@ -25,6 +25,8 @@ func test_main_scene_runs() -> void:
 	if packed == null:
 		return
 	var scene: Node = packed.instantiate()
+	var script: GDScript = scene.get_script() as GDScript
+	check(script != null and script.can_instantiate(), "скрипт главной сцены сломан")
 	tree.root.add_child(scene)
 	for frame: int in 5:
 		await tree.process_frame

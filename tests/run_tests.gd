@@ -1,6 +1,9 @@
 extends SceneTree
 ## Запускает все файлы test_*.gd. Обычный запуск: tools\test.cmd
-## Параметры после "--": --dir=res://папка  --timeout=секунды на один тест
+## Параметры после "--":
+##   --dir=res://папка  --timeout=секунды на один тест
+##   --parallel  каждый файл в отдельном процессе, одновременно
+##   --file=res://файл  только один файл
 
 const TestCase: GDScript = preload("res://tests/test_case.gd")
 const ErrorCatcher: GDScript = preload("res://tests/error_catcher.gd")
@@ -8,6 +11,8 @@ const OWN_FILES: PackedStringArray = ["test_case.gd"]
 
 var _dir: String = "res://tests"
 var _timeout_sec: float = 60.0
+var _file: String = ""
+var _parallel: bool = false
 var _passed: int = 0
 var _failed: int = 0
 var _catcher: ErrorCatcher = ErrorCatcher.new()
@@ -25,6 +30,13 @@ func _initialize() -> void:
 			_dir = argument.trim_prefix("--dir=")
 		elif argument.begins_with("--timeout="):
 			_timeout_sec = argument.trim_prefix("--timeout=").to_float()
+		elif argument.begins_with("--file="):
+			_file = argument.trim_prefix("--file=")
+		elif argument == "--parallel":
+			_parallel = true
+	if _parallel:
+		quit(_run_files_in_parallel())
+		return
 	OS.add_logger(_catcher)
 	_set_running("подготовка")
 	_watchdog.start(_watch)
@@ -32,7 +44,7 @@ func _initialize() -> void:
 
 
 func _run_all() -> void:
-	for path: String in _find_test_files(_dir):
+	for path: String in ([_file] if _file else _find_test_files(_dir)):
 		await _run_file(path)
 	if _passed + _failed == 0:
 		_report("поиск тестов", ["в папке %s нет ни одного теста" % _dir])
@@ -49,6 +61,35 @@ func _run_all() -> void:
 	else:
 		print("ТЕСТЫ НЕ ПРОЙДЕНЫ: ошибок %d, успешно %d" % [_failed, _passed])
 	quit(0 if _failed == 0 else 1)
+
+
+## Следит за зависаниями каждый процесс сам, поэтому здесь просто ждём всех.
+func _run_files_in_parallel() -> int:
+	var paths: PackedStringArray = _find_test_files(_dir)
+	var codes: PackedInt32Array = []
+	codes.resize(paths.size())
+	var logs: PackedStringArray = []
+	var threads: Array[Thread] = []
+	for i: int in paths.size():
+		logs.append(OS.get_temp_dir().path_join("runicdebt_%d_%d.log" % [OS.get_process_id(), i]))
+		threads.append(Thread.new())
+		threads[i].start(OS.execute.bind(OS.get_executable_path(), [
+			"--headless", "--path", ProjectSettings.globalize_path("res://"),
+			"--log-file", logs[i], "-s", "res://tests/run_tests.gd",
+			"--", "--dir=" + _dir, "--file=" + paths[i], "--timeout=%s" % _timeout_sec,
+		]))
+	var failed_files: PackedStringArray = []
+	for i: int in paths.size():
+		codes[i] = threads[i].wait_to_finish()
+		print(FileAccess.get_file_as_string(logs[i]).get_slice("godotengine.org", 1).strip_edges(), "\n")
+		DirAccess.remove_absolute(logs[i])
+		if codes[i] != 0:
+			failed_files.append(paths[i].get_file())
+	if paths.is_empty() or not failed_files.is_empty():
+		print("ИТОГ: ЕСТЬ ОШИБКИ в файлах: ", ", ".join(failed_files))
+		return 1
+	print("ИТОГ: ВСЁ ХОРОШО, файлов с тестами: %d" % paths.size())
+	return 0
 
 
 func _run_file(path: String) -> void:

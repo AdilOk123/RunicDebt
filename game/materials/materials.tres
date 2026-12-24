@@ -1,0 +1,98 @@
+[gd_resource type="Resource" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://sim/material_set.gd" id="1"]
+[ext_resource type="Script" path="res://sim/material_type.gd" id="2"]
+
+[sub_resource type="Resource" id="empty"]
+script = ExtResource("2")
+id = &"empty"
+title = "Воздух"
+letter = "."
+color = Color(0.07, 0.08, 0.11, 1)
+density = 1
+conductivity = 4
+
+[sub_resource type="Resource" id="stone"]
+script = ExtResource("2")
+id = &"stone"
+title = "Камень"
+letter = "#"
+color = Color(0.33, 0.35, 0.4, 1)
+solid = true
+density = 9
+conductivity = 6
+
+[sub_resource type="Resource" id="wood"]
+script = ExtResource("2")
+id = &"wood"
+title = "Дерево"
+letter = "w"
+color = Color(0.5, 0.32, 0.18, 1)
+solid = true
+density = 9
+conductivity = 18
+hot_into = &"fire"
+hot_at = 220.0
+fuel = 2400.0
+
+[sub_resource type="Resource" id="fire"]
+script = ExtResource("2")
+id = &"fire"
+title = "Горящее дерево"
+letter = "f"
+color = Color(1.0, 0.5, 0.1, 1)
+solid = true
+density = 9
+conductivity = 18
+start_degrees = 400.0
+cold_into = &"wood"
+cold_at = 150.0
+fuel = 2400.0
+burn_per_second = 700.0
+burned_into = &"empty"
+
+[sub_resource type="Resource" id="water"]
+script = ExtResource("2")
+id = &"water"
+title = "Вода"
+letter = "~"
+color = Color(0.16, 0.42, 0.85, 1)
+motion = 1
+density = 2
+conductivity = 24
+stored_heat = 10.0
+hot_into = &"steam"
+hot_at = 140.0
+cold_into = &"ice"
+cold_at = -10.0
+
+[sub_resource type="Resource" id="ice"]
+script = ExtResource("2")
+id = &"ice"
+title = "Лёд"
+letter = "i"
+color = Color(0.68, 0.88, 1.0, 1)
+solid = true
+density = 9
+conductivity = 20
+start_degrees = -20.0
+hot_into = &"water"
+hot_at = 10.0
+
+[sub_resource type="Resource" id="steam"]
+script = ExtResource("2")
+id = &"steam"
+title = "Пар"
+letter = "s"
+color = Color(0.62, 0.67, 0.74, 1)
+motion = 2
+density = 0
+conductivity = 6
+start_degrees = 110.0
+stored_heat = 50.0
+cold_into = &"water"
+cold_at = 60.0
+
+[resource]
+script = ExtResource("1")
+types = Array[ExtResource("2")]([SubResource("empty"), SubResource("stone"), SubResource("wood"), SubResource("fire"), SubResource("water"), SubResource("ice"), SubResource("steam")])

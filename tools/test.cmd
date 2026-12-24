@@ -13,5 +13,5 @@ if %errorlevel% neq 0 (
 	echo Godot не смог подготовить проект, ошибка выше.
 	exit /b 1
 )
-"%GODOT%" --headless --path "%~dp0.." -s res://tests/run_tests.gd
+"%GODOT%" --headless --path "%~dp0.." -s res://tests/run_tests.gd -- --parallel
 exit /b %errorlevel%

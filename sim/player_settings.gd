@@ -30,3 +30,12 @@ extends Resource
 @export var early_jump_time: float = 0.12
 ## Задел головой угол не глубже этого: герой сам обойдёт его.
 @export var corner_slide: float = 8.0
+
+@export_group("Вода")
+## С какой доли тела в воде можно отталкиваться, как при плавании.
+@export var swim_share: float = 0.3
+## Во сколько раз в воде меняются бег, прыжок и притяжение.
+@export var water_run_scale: float = 0.65
+@export var water_jump_scale: float = 0.7
+@export var water_gravity_scale: float = 0.45
+@export var water_fall_speed: float = 140.0

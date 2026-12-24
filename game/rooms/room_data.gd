@@ -1,29 +1,38 @@
 extends Resource
 ## Комната, нарисованная буквами: один знак равен одной клетке.
-## # камень, . пусто, P место появления героя (левая нижняя клетка).
+## Буквы материалов записаны в game/materials/materials.tres,
+## P место появления героя (левая нижняя клетка).
 
-const SolidMap: GDScript = preload("res://sim/solid_map.gd")
+const CellWorld: GDScript = preload("res://sim/cell_world.gd")
+const MaterialSet: GDScript = preload("res://sim/material_set.gd")
+const START_LETTER: String = "P"
 
 @export_multiline var map: String
 
 
-func build_solid_map() -> SolidMap:
+func build_world(materials: MaterialSet) -> CellWorld:
 	var rows: PackedStringArray = _rows()
-	var solid_map: SolidMap = SolidMap.new(rows[0].length(), rows.size())
-	for y: int in rows.size():
-		for x: int in rows[y].length():
-			if rows[y][x] == "#":
-				solid_map.solid[y * solid_map.width + x] = 1
-	return solid_map
+	var world: CellWorld = CellWorld.new(rows[0].length(), rows.size(), materials)
+	for y: int in range(1, world.height - 1):
+		for x: int in range(1, world.width - 1):
+			var letter: String = rows[y][x]
+			if letter == START_LETTER:
+				continue
+			var kind: int = materials.index_of_letter(letter)
+			if kind < 0:
+				push_error("Неизвестный знак «%s» на карте: %d, %d" % [letter, x, y])
+			elif kind != CellWorld.EMPTY:
+				world.put(x, y, kind)
+	return world
 
 
 ## Левый нижний угол места появления, в точках экрана.
 func start_point() -> Vector2:
 	var rows: PackedStringArray = _rows()
 	for y: int in rows.size():
-		var x: int = rows[y].find("P")
+		var x: int = rows[y].find(START_LETTER)
 		if x >= 0:
-			return Vector2(x, y + 1) * SolidMap.CELL
+			return Vector2(x, y + 1) * CellWorld.CELL
 	push_error("В комнате нет места появления P")
 	return Vector2.ZERO
 

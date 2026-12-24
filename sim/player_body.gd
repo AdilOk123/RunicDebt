@@ -2,7 +2,7 @@ extends RefCounted
 ## Движение героя по клеткам. Не знает про графику и кнопки.
 ## Один вызов step() равен 1/60 секунды. Одинаковый ввод даёт одинаковый путь.
 
-const SolidMap: GDScript = preload("res://sim/solid_map.gd")
+const CellWorld: GDScript = preload("res://sim/cell_world.gd")
 const PlayerSettings: GDScript = preload("res://sim/player_settings.gd")
 const TICKS_PER_SECOND: int = 60
 const TICK: float = 1.0 / TICKS_PER_SECOND
@@ -21,15 +21,17 @@ var landing_speed: float = 0.0
 ## На сколько точек подняло (минус) или опустило ступенькой.
 var step_shift: float = 0.0
 
-var _map: SolidMap
+var _world: CellWorld
 var _settings: PlayerSettings
 var _late_jump_ticks: int = 0
 var _early_jump_ticks: int = 0
 var _rising_from_jump: bool = false
+## Какая часть тела в воде, от 0 до 1.
+var _in_water: float = 0.0
 
 
-func _init(map: SolidMap, settings: PlayerSettings, start_x: float, start_y: float) -> void:
-	_map = map
+func _init(world: CellWorld, settings: PlayerSettings, start_x: float, start_y: float) -> void:
+	_world = world
 	_settings = settings
 	x = start_x
 	y = start_y
@@ -40,6 +42,9 @@ func step(move: float, jump_pressed: bool, jump_held: bool) -> void:
 	just_jumped = false
 	landing_speed = 0.0
 	step_shift = 0.0
+	_in_water = _world.liquid_share(x, y, _settings.body_width, _settings.body_height)
+	if _in_water >= _settings.swim_share:
+		_late_jump_ticks = maxi(1, _late_jump_ticks)
 	_update_run(clampf(move, -1.0, 1.0))
 	_update_jump(jump_pressed, jump_held)
 	var fall_distance: float = _update_gravity()
@@ -54,7 +59,7 @@ func step(move: float, jump_pressed: bool, jump_held: bool) -> void:
 
 
 func _update_run(move: float) -> void:
-	var target: float = move * _settings.run_speed
+	var target: float = move * _settings.run_speed * lerpf(1.0, _settings.water_run_scale, _in_water)
 	var speeding_up: bool = move != 0.0 and absf(target) >= absf(speed_x) or target * speed_x < 0.0
 	var time: float
 	if on_floor:
@@ -68,7 +73,7 @@ func _update_jump(jump_pressed: bool, jump_held: bool) -> void:
 	_early_jump_ticks = _to_ticks(_settings.early_jump_time) if jump_pressed \
 		else maxi(0, _early_jump_ticks - 1)
 	if _early_jump_ticks > 0 and _late_jump_ticks > 0:
-		speed_y = -_jump_speed()
+		speed_y = -_jump_speed() * lerpf(1.0, _settings.water_jump_scale, _in_water)
 		on_floor = false
 		just_jumped = true
 		_rising_from_jump = true
@@ -87,12 +92,14 @@ func _update_gravity() -> float:
 	if speed_y >= 0.0:
 		gravity *= _settings.fall_gravity_scale
 	var before: float = speed_y
-	speed_y = minf(speed_y + gravity * TICK, _settings.max_fall_speed)
+	gravity *= lerpf(1.0, _settings.water_gravity_scale, _in_water)
+	var max_fall: float = lerpf(_settings.max_fall_speed, _settings.water_fall_speed, _in_water)
+	speed_y = minf(speed_y + gravity * TICK, max_fall)
 	return (before + speed_y) * 0.5 * TICK
 
 
 func _move_sideways(distance: float) -> void:
-	var cell: float = SolidMap.CELL
+	var cell: float = CellWorld.CELL
 	while distance != 0.0:
 		var part: float = clampf(distance, -cell, cell)
 		distance -= part
@@ -116,7 +123,7 @@ func _move_sideways(distance: float) -> void:
 ## Высота ступеньки, на которую можно зайти, или 0.
 func _find_climb(new_x: float) -> float:
 	for cells: int in range(1, _settings.step_cells + 1):
-		var climb: float = cells * SolidMap.CELL
+		var climb: float = cells * CellWorld.CELL
 		if _is_free(new_x, y - climb) and _is_free(x, y - climb):
 			return climb
 	return 0.0
@@ -127,7 +134,7 @@ func _stick_to_steps() -> void:
 	if not _is_free(x, y + 1.0):
 		return
 	for cells: int in range(1, _settings.step_cells + 1):
-		var drop: float = cells * SolidMap.CELL
+		var drop: float = cells * CellWorld.CELL
 		if _is_free(x, y + drop) and not _is_free(x, y + drop + 1.0):
 			y += drop
 			step_shift += drop
@@ -135,7 +142,7 @@ func _stick_to_steps() -> void:
 
 
 func _move_vertically(distance: float) -> void:
-	var cell: float = SolidMap.CELL
+	var cell: float = CellWorld.CELL
 	var impact: float = speed_y
 	var was_on_floor: bool = on_floor
 	on_floor = false
@@ -170,7 +177,7 @@ func _slide_around_corner(new_y: float) -> bool:
 
 
 func _is_free(left: float, top: float) -> bool:
-	return _map.is_free(left, top, _settings.body_width, _settings.body_height)
+	return _world.is_free(left, top, _settings.body_width, _settings.body_height)
 
 
 func _jump_speed() -> float:

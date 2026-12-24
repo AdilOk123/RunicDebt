@@ -1,17 +1,26 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://game/main.gd" id="1"]
 [ext_resource type="Resource" path="res://game/rooms/first_room.tres" id="2"]
 [ext_resource type="Resource" path="res://game/player/player_settings.tres" id="3"]
-[ext_resource type="Script" path="res://game/rooms/room_view.gd" id="4"]
+[ext_resource type="Script" path="res://game/rooms/world_view.gd" id="4"]
 [ext_resource type="Script" path="res://game/player/player_view.gd" id="5"]
+[ext_resource type="Resource" path="res://game/materials/materials.tres" id="6"]
+[ext_resource type="Shader" path="res://game/rooms/cells.gdshader" id="7"]
+[ext_resource type="Script" path="res://game/debug/magic_mouse.gd" id="8"]
+
+[sub_resource type="ShaderMaterial" id="cells"]
+shader = ExtResource("7")
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1")
 room = ExtResource("2")
+materials = ExtResource("6")
 player_settings = ExtResource("3")
 
-[node name="Room" type="Node2D" parent="."]
+[node name="World" type="Node2D" parent="."]
+texture_filter = 1
+material = SubResource("cells")
 script = ExtResource("4")
 
 [node name="Player" type="Node2D" parent="."]
@@ -37,10 +46,20 @@ color = Color(0.62, 0.65, 0.72, 0.8)
 
 [node name="Hint" type="Label" parent="."]
 offset_left = 24.0
-offset_top = 652.0
-offset_right = 1100.0
-offset_bottom = 700.0
+offset_top = 22.0
+offset_right = 1250.0
+offset_bottom = 90.0
 theme_override_colors/font_color = Color(0.88, 0.9, 0.95, 1)
-theme_override_font_sizes/font_size = 20
-text = "Бег: A и D или стрелки.   Прыжок: пробел, держи дольше, чтобы прыгнуть выше.   R: в начало
-Геймпад: левый стик, прыжок нижней кнопкой (A или крестик)"
+theme_override_constants/outline_size = 6
+theme_override_colors/font_outline_color = Color(0.07, 0.08, 0.11, 1)
+theme_override_font_sizes/font_size = 18
+text = "Бег: A и D.   Прыжок: пробел, в воде тоже.   R: всё сначала
+Волшебная мышь для проверки: левая кнопка греет, правая морозит.   1: лить воду, 2: ставить дерево"
+
+[node name="MagicMouse" type="Node2D" parent="."]
+script = ExtResource("8")
+
+[node name="Label" type="Label" parent="MagicMouse"]
+theme_override_constants/outline_size = 6
+theme_override_colors/font_outline_color = Color(0.07, 0.08, 0.11, 1)
+theme_override_font_sizes/font_size = 16
