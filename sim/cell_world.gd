@@ -4,6 +4,8 @@ extends RefCounted
 ##
 ## Закон долга: total_energy() не меняется, пока мир живёт сам по себе.
 ## Энергия клетки: тепло + топливо + тепло, спрятанное в состоянии (лёд, вода, пар).
+## Так же хранится движение: total_motion() не меняется. Его носит с собой вода,
+## а камень служит общим запасом: что в него ударило, то он впитал.
 
 const MaterialType: GDScript = preload("res://sim/material_type.gd")
 const MaterialSet: GDScript = preload("res://sim/material_set.gd")
@@ -18,6 +20,13 @@ const LEVELING_CELLS: int = 80
 const LEVELING_EVERY: int = 8
 ## Делитель проводимости: у двух соседей по 48 за шаг уходит 96/512 разницы.
 const CONDUCTION_DIVISOR: int = 512
+## Сколько единиц движения в полной клетке воды.
+const FULL_MOTION: int = 300
+## С меньшим запасом вода не течёт, а висит как студень.
+const STILL_BELOW: int = 60
+## Какая доля разницы движения переходит к соседней воде за шаг: 1/16.
+const MOTION_SHARING: int = 16
+const GROUND_MOTION: int = 1000 * FULL_MOTION
 
 var width: int
 var height: int
@@ -25,6 +34,9 @@ var materials: MaterialSet
 var material: PackedByteArray = []
 var heat: PackedInt32Array = []
 var fuel: PackedInt32Array = []
+var motion_store: PackedInt32Array = []
+## Движение, впитанное камнем.
+var ground_motion: int = GROUND_MOTION
 var tick: int = 0
 ## Клетки, занятые героем: здесь ничего не твердеет, чтобы не замуровать его.
 var keep_open: Rect2i = Rect2i()
@@ -44,6 +56,7 @@ func _init(world_width: int, world_height: int, material_set: MaterialSet) -> vo
 	heat.resize(count)
 	heat.fill(materials.start_heat[EMPTY])
 	fuel.resize(count)
+	motion_store.resize(count)
 	_moved.resize(count)
 	# Глухая рамка: внутренние клетки могут не проверять край карты.
 	var wall: int = materials.index_of(materials.wall)
@@ -148,6 +161,60 @@ func total_energy() -> int:
 	return total
 
 
+func total_motion() -> int:
+	var total: int = ground_motion
+	for amount: int in motion_store:
+		total += amount
+	return total
+
+
+# --- Магия: только переносит, ничего не создаёт ---
+
+## Забирает движение у клетки воды.
+func take_motion(i: int, amount: int) -> void:
+	motion_store[i] -= amount
+
+
+## Толкает жидкость в этих клетках и отдаёт ей движение, остаток впитывает камень.
+## away: от какой точки толкать. direction: куда толкать, если волна направленная.
+func push(cells: PackedInt32Array, amount: int, distance: int, away: Vector2, direction: Vector2) -> void:
+	var order: PackedInt64Array = []
+	for i: int in cells:
+		if materials.motion[material[i]] == MaterialType.Motion.FALLS:
+			var from: Vector2 = Vector2(i % width, i / width) - away
+			order.append(int(from.length_squared() * 16.0) << 20 | i)
+	order.sort()
+	order.reverse()
+	# Дальние клетки уходят первыми и освобождают место ближним.
+	for n: int in order.size():
+		var i: int = order[n] & 0xFFFFF
+		var given: int = mini(amount / (order.size() - n), FULL_MOTION)
+		motion_store[i] += given
+		amount -= given
+		var way: Vector2 = direction
+		if way == Vector2.ZERO:
+			way = Vector2(i % width, i / width) - away + Vector2(0.0, -1.5)
+		_throw(i, way.normalized(), distance)
+	ground_motion += amount
+
+
+func _throw(i: int, way: Vector2, distance: int) -> void:
+	var from: Vector2 = Vector2(i % width, i / width)
+	var target: int = i
+	for step_count: int in range(1, distance + 1):
+		var cell: Vector2i = Vector2i((from + way * step_count).round())
+		if cell.x < 1 or cell.y < 1 or cell.x > width - 2 or cell.y > height - 2:
+			break
+		var next: int = cell.y * width + cell.x
+		if next == i:
+			continue
+		if material[next] != EMPTY:
+			break
+		target = next
+	if target != i:
+		_swap(i, target, 0)
+
+
 # --- Вмешательство снаружи: постройка комнаты и отладка. Закон долга не соблюдает ---
 
 func put(cell_x: int, cell_y: int, kind: int) -> void:
@@ -155,6 +222,7 @@ func put(cell_x: int, cell_y: int, kind: int) -> void:
 	material[i] = kind
 	heat[i] = materials.start_heat[kind]
 	fuel[i] = materials.fuel[kind]
+	motion_store[i] = FULL_MOTION if materials.motion[kind] == MaterialType.Motion.FALLS else 0
 
 
 # --- Жизнь мира ---
@@ -206,7 +274,9 @@ func _react_and_move() -> void:
 			elif warmth <= cold_at[kind]:
 				_change(i, materials.cold_into[kind])
 			elif motion[kind] == MaterialType.Motion.FALLS:
-				_flow(i, w, side, mark)
+				_share_motion(i, w)
+				if motion_store[i] >= STILL_BELOW:
+					_flow(i, w, side, mark)
 			elif motion[kind] == MaterialType.Motion.RISES:
 				_flow(i, -w, side, mark)
 			elif burn[kind] > 0:
@@ -220,6 +290,16 @@ func _change(i: int, into: int) -> void:
 		return
 	material[i] = into
 	heat[i] += materials.stored[from] - materials.stored[into]
+
+
+## Вода оживляет соседнюю застывшую воду, отдавая ей часть своего движения.
+func _share_motion(i: int, w: int) -> void:
+	for next: int in [i + 1, i + w]:
+		if motion_store[i] != motion_store[next] \
+				and materials.motion[material[next]] == MaterialType.Motion.FALLS:
+			var given: int = (motion_store[i] - motion_store[next]) / MOTION_SHARING
+			motion_store[i] -= given
+			motion_store[next] += given
 
 
 ## Без воздуха рядом огонь не горит, только остывает. Поэтому вода его тушит.
@@ -257,6 +337,8 @@ func _flow(i: int, ahead: int, side: int, mark: int) -> void:
 			# Перескок через несколько клеток не должен переносить жар: тепло остаётся на месте.
 			material[i] = EMPTY
 			material[target] = kind
+			motion_store[target] = motion_store[i]
+			motion_store[i] = 0
 			_moved[target] = mark
 		elif target != i:
 			_swap(i, target, mark)
@@ -287,7 +369,7 @@ func _can_enter(kind: int, other: int, ahead: int) -> bool:
 	return heavier > 0 if ahead > 0 else heavier < 0
 
 
-## Тепло едет вместе с веществом.
+## Тепло и движение едут вместе с веществом.
 func _swap(i: int, target: int, mark: int) -> void:
 	var kind: int = material[i]
 	var warmth: int = heat[i]
@@ -295,5 +377,8 @@ func _swap(i: int, target: int, mark: int) -> void:
 	heat[i] = heat[target]
 	material[target] = kind
 	heat[target] = warmth
+	var store: int = motion_store[i]
+	motion_store[i] = motion_store[target]
+	motion_store[target] = store
 	_moved[i] = mark
 	_moved[target] = mark

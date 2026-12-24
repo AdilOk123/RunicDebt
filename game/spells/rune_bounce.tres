@@ -1,0 +1,11 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://sim/spells/rune.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"bounce"
+title = "Отскок"
+description = "Снаряд отскакивает от стен три раза. Волна бьёт и вперёд, и назад."
+kind = 3
+bounces = 3

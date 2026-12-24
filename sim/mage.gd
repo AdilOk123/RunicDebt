@@ -1,5 +1,6 @@
 extends RefCounted
-## Тепло мага. Им он платит, если источника не хватило.
+## Запасы мага: тепло и бодрость. Ими он платит, если источника не хватило.
+## Без тепла маг умирает, без бодрости цепенеет.
 ## Греется, забирая тепло у клеток вокруг, поэтому и здесь ничего не берётся из воздуха.
 
 const CellWorld: GDScript = preload("res://sim/cell_world.gd")
@@ -11,6 +12,10 @@ const FASTEST_WARM_UP: float = 4.0
 var warmth: int
 var max_warmth: int
 var dead: bool = false
+## Бодрость: запас движения. Может уйти в минус, тогда маг цепенеет.
+var vigor: int
+var max_vigor: int
+var stunned: bool = false
 
 var _settings: PlayerSettings
 
@@ -19,22 +24,46 @@ func _init(settings: PlayerSettings) -> void:
 	_settings = settings
 	max_warmth = MaterialSet.to_units(settings.max_warmth)
 	warmth = max_warmth
+	max_vigor = roundi(settings.max_vigor * CellWorld.FULL_MOTION)
+	vigor = max_vigor
 
 
 func share() -> float:
 	return float(warmth) / max_warmth
 
 
-func pay(amount: int) -> void:
+func vigor_share() -> float:
+	return float(vigor) / max_vigor
+
+
+func pay_motion(amount: int) -> void:
+	vigor -= amount
+	if amount > 0 and vigor <= 0:
+		stunned = true
+
+
+## Бодрость приходит от земли, которая впитала чужие удары.
+func rest(world: CellWorld, on_floor: bool) -> void:
+	if on_floor and not dead:
+		var gained: int = mini(max_vigor - vigor, roundi(
+			_settings.vigor_per_second * CellWorld.FULL_MOTION / CellWorld.STEPS_PER_SECOND))
+		gained = mini(gained, world.ground_motion)
+		vigor += gained
+		world.ground_motion -= gained
+	if stunned and vigor_share() >= _settings.wakes_at:
+		stunned = false
+
+
+func pay_heat(amount: int) -> void:
 	warmth -= amount
 	if warmth <= 0:
 		dead = true
 
 
-## Замёрзший маг бежит медленнее.
+## Замёрзший или уставший маг бежит медленнее.
 func run_scale() -> float:
 	return lerpf(_settings.frozen_run_scale, 1.0,
-		clampf(share() / _settings.frozen_below, 0.0, 1.0))
+		clampf(minf(share(), vigor_share()) / _settings.frozen_below, 0.0, 1.0))
 
 
 ## Чем теплее вокруг, тем быстрее греется. У огня быстро, на морозе никак.

@@ -50,3 +50,11 @@ extends Resource
 ## Ниже этой доли тепла маг начинает замедляться, вплоть до frozen_run_scale.
 @export var frozen_below: float = 0.4
 @export var frozen_run_scale: float = 0.6
+
+@export_group("Движение мага")
+## 1 = всё движение одной клетки воды. Заклинания движения стоят 100.
+@export var max_vigor: float = 130.0
+## Сколько бодрости в секунду даёт земля под ногами.
+@export var vigor_per_second: float = 20.0
+## Ушедший в минус маг цепенеет, пока не наберёт эту долю.
+@export var wakes_at: float = 0.2

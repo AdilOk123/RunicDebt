@@ -20,6 +20,8 @@ func test_spell_grammar() -> void:
 	wrong.runes = [SPELL.runes[1], SPELL.runes[0], SPELL.runes[2]]
 	check(not wrong.find_mistake().is_empty(), "руны не по порядку")
 	wrong.runes = SPELL.runes + SPELL.runes
+	check(not wrong.find_mistake().is_empty(), "слишком много рун")
+	wrong.runes = SPELL.runes + [SPELL.runes[2]]
 	check(not wrong.find_mistake().is_empty(), "лишние руны")
 
 
@@ -95,14 +97,14 @@ func test_mage_warms_up_faster_near_heat() -> void:
 func test_fireball_lights_wood_where_predicted() -> void:
 	var session: Session = _session(200)
 	_fill(session.world, Rect2i(70, FLOOR_Y - 8, 6, 8), &"wood")
-	var predicted: Vector2 = session.predict_hit(Vector2.RIGHT)
+	var predicted: Vector2 = session.predict_flight(Vector2.RIGHT).position
 	_cast(session, Vector2.RIGHT)
 	for tick: int in 120:
 		_wait(session, 1)
 		if not session.bursts.is_empty():
 			break
 	check_equal(session.bursts.size(), 1, "удар был")
-	check(session.bursts[0].distance_to(predicted) < 4.0, "попал, куда показывал прицел")
+	check(session.bursts[0].position.distance_to(predicted) < 4.0, "попал, куда показывал прицел")
 	_wait(session, 4)
 	check(session.world.count_of(&"fire") > 0, "дерево загорелось")
 
@@ -110,7 +112,7 @@ func test_fireball_lights_wood_where_predicted() -> void:
 func test_cast_from_under_water() -> void:
 	var session: Session = _session(0)
 	_fill(session.world, Rect2i(1, FLOOR_Y - 12, 78, 12), &"water")
-	var hit: Vector2 = session.predict_hit(Vector2.UP)
+	var hit: Vector2 = session.predict_flight(Vector2.UP).position
 	check(hit.y < 3 * CellWorld.CELL, "снаряд вылетает из воды до потолка, долетел до %s" % hit.y)
 
 

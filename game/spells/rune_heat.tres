@@ -6,5 +6,6 @@
 script = ExtResource("1")
 id = &"heat"
 title = "Тепло"
+description = "Поджигает дерево, плавит лёд, кипятит воду."
 kind = 1
-
+essence = 0

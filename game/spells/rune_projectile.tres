@@ -6,7 +6,12 @@
 script = ExtResource("1")
 id = &"projectile"
 title = "Снаряд"
+description = "Летит далеко и бьёт в одно место."
 kind = 2
-energy = 4500.0
+delivery = 0
+heat_cost = 4500.0
+motion_cost = 100.0
 speed = 620.0
-blast_cells = 2.1
+heat_cells = 2.1
+motion_cells = 6.0
+push_speed = 760.0

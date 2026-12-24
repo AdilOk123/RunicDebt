@@ -9,6 +9,10 @@ const Mage: GDScript = preload("res://sim/mage.gd")
 const Spell: GDScript = preload("res://sim/spells/spell.gd")
 const SpellPlan: GDScript = preload("res://sim/spells/spell_plan.gd")
 const Projectile: GDScript = preload("res://sim/spells/projectile.gd")
+const Wave: GDScript = preload("res://sim/spells/wave.gd")
+const Rune: GDScript = preload("res://sim/spells/rune.gd")
+## Маг у самого взрыва получает полный толчок, дальше слабее, за краем ничего.
+const PUSH_REACH_SCALE: float = 1.7
 const LONGEST_FLIGHT: float = 4000.0
 
 var world: CellWorld
@@ -20,7 +24,8 @@ var projectiles: Array[Projectile] = []
 var plan: SpellPlan
 ## Что случилось за последний шаг, для картинки и звука.
 var cast_plan: SpellPlan
-var bursts: PackedVector2Array = []
+var bursts: Array[Projectile] = []
+var waves: Array[Wave] = []
 
 var _settings: PlayerSettings
 
@@ -39,18 +44,20 @@ func step(
 ) -> void:
 	cast_plan = null
 	bursts.clear()
+	waves.clear()
 	world.keep_open = CellWorld.cells_under(
 		body.x, body.y, _settings.body_width, _settings.body_height)
 	world.step()
 	mage.warm_up(world, center())
+	mage.rest(world, body.on_floor)
 	body.run_scale = mage.run_scale()
-	if mage.dead:
+	if mage.dead or mage.stunned:
 		body.step(0.0, false, false)
 	else:
 		body.step(move, jump_pressed, jump_held)
 	_fly_projectiles()
 	plan = null
-	if (aiming or cast) and not mage.dead and spell.find_mistake().is_empty():
+	if (aiming or cast) and not mage.dead and not mage.stunned and spell.find_mistake().is_empty():
 		plan = SpellPlan.make(world, mage, center(), spell)
 		if cast and aim != Vector2.ZERO:
 			_cast(aim)
@@ -60,31 +67,62 @@ func center() -> Vector2:
 	return Vector2(body.x + _settings.body_width * 0.5, body.y + _settings.body_height * 0.5)
 
 
-## Куда попадёт выстрел, если ничего не сдвинется.
-func predict_hit(aim: Vector2) -> Vector2:
+## Как полетит снаряд, если ничего не сдвинется: position и turns.
+func predict_flight(aim: Vector2) -> Projectile:
 	var probe: Projectile = _make_projectile(aim, 0)
 	probe.fly(world, LONGEST_FLIGHT)
-	return probe.position
+	return probe
+
+
+## Кого заденет волна. С отскоком их две: вперёд и назад.
+func predict_waves(aim: Vector2) -> Array[Wave]:
+	return _make_waves(aim, SpellPlan.to_units(spell.form().cost(spell.essence()), spell.essence()))
 
 
 ## Закон долга: эта сумма не меняется, что бы игрок ни делал.
 func total_energy() -> int:
 	var total: int = world.total_energy() + mage.warmth
 	for projectile: Projectile in projectiles:
-		total += projectile.energy
+		total += projectile.energy if projectile.essence == Rune.Essence.HEAT else 0
+	return total
+
+
+func total_motion() -> int:
+	var total: int = world.total_motion() + mage.vigor
+	for projectile: Projectile in projectiles:
+		total += projectile.energy if projectile.essence == Rune.Essence.MOTION else 0
 	return total
 
 
 func _cast(aim: Vector2) -> void:
 	cast_plan = plan
 	plan = null
-	cast_plan.take_energy(world, mage)
-	projectiles.append(_make_projectile(aim, cast_plan.needed))
+	cast_plan.execute(world, mage)
+	if spell.form().delivery == Rune.Delivery.PROJECTILE:
+		projectiles.append(_make_projectile(aim, cast_plan.needed))
+		return
+	waves = _make_waves(aim, cast_plan.needed)
+	for wave: Wave in waves:
+		wave.execute(world)
+		if wave.essence == Rune.Essence.MOTION:
+			# Отдача: сколько толкнул вперёд, столько получил назад.
+			body.push(-wave.direction * spell.form().push_speed / waves.size())
 
 
 func _make_projectile(aim: Vector2, energy: int) -> Projectile:
 	return Projectile.new(
-		center(), aim, spell.form().speed, energy, spell.form().blast_cells)
+		center(), aim, spell.form(), spell.essence(), energy, spell.bounces())
+
+
+func _make_waves(aim: Vector2, energy: int) -> Array[Wave]:
+	var form: Rune = spell.form()
+	if spell.bounces() == 0:
+		return [Wave.new(world, center(), aim, form, spell.essence(), energy)]
+	var half: int = energy / 2
+	return [
+		Wave.new(world, center(), aim, form, spell.essence(), energy - half),
+		Wave.new(world, center(), -aim, form, spell.essence(), half),
+	]
 
 
 func _fly_projectiles() -> void:
@@ -93,7 +131,17 @@ func _fly_projectiles() -> void:
 		projectile.fly(world, projectile.speed / CellWorld.STEPS_PER_SECOND)
 		if projectile.landed:
 			projectile.burst(world)
-			bursts.append(projectile.position)
+			bursts.append(projectile)
+			if projectile.essence == Rune.Essence.MOTION:
+				_push_mage(projectile)
 		else:
 			flying.append(projectile)
 	projectiles = flying
+
+
+func _push_mage(projectile: Projectile) -> void:
+	var offset: Vector2 = center() - projectile.position
+	var reach: float = projectile.blast_cells * CellWorld.CELL * PUSH_REACH_SCALE
+	var strength: float = 1.0 - offset.length() / reach
+	if strength > 0.0:
+		body.push(offset.normalized() * projectile.push_speed * sqrt(strength))

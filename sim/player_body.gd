@@ -39,6 +39,17 @@ func _init(world: CellWorld, settings: PlayerSettings, start_x: float, start_y: 
 	y = start_y
 
 
+## Толчок извне: взрыв движения или отдача.
+func push(velocity: Vector2) -> void:
+	speed_x += velocity.x
+	# Толчок вверх гасит падение, иначе в полёте он почти незаметен.
+	speed_y = minf(speed_y, 0.0) + velocity.y if velocity.y < 0.0 else speed_y + velocity.y
+	if velocity.y < 0.0:
+		on_floor = false
+		_late_jump_ticks = 0
+	_rising_from_jump = false
+
+
 ## move от -1 (влево) до 1 (вправо).
 func step(move: float, jump_pressed: bool, jump_held: bool) -> void:
 	just_jumped = false
